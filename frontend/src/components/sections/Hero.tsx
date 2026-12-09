@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion } from 'motion/react';
 import { Briefcase, ArrowDown, Edit, Sparkles } from 'lucide-react';
 import { HERO_DATA } from "../../data";
 import { NavSection } from '../../types';
-import EditProfileModal from "../modals/EditProfileModal";
 import { fetchPortfolioSetting, upsertPortfolioSetting } from '../../lib/db';
+
+const EditProfileModal = lazy(() => import("../modals/EditProfileModal"));
 
 interface HeroProps {
   onNavigate: (section: NavSection) => void;
@@ -211,13 +212,17 @@ export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
         </motion.button>
       </div>
 
-      <EditProfileModal
-        isOpen={isEditModalOpen}
-        onClose={() => setIsEditModalOpen(false)}
-        profile={profile}
-        onSave={handleSaveProfile}
-        onReset={handleResetProfile}
-      />
+      {isEditModalOpen && (
+        <Suspense fallback={null}>
+          <EditProfileModal
+            isOpen={isEditModalOpen}
+            onClose={() => setIsEditModalOpen(false)}
+            profile={profile}
+            onSave={handleSaveProfile}
+            onReset={handleResetProfile}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

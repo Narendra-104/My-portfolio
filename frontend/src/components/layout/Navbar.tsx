@@ -79,6 +79,7 @@ export default function Navbar({
   return (
     <nav
       id="top-navbar"
+      aria-label="Main navigation"
       className={`fixed top-0 w-full z-50 transition-all duration-300 ${
         isScrolled
           ? 'bg-surface/90 dark:bg-surface/90 shadow-md h-16 backdrop-blur-md border-b border-outline-variant/10'
@@ -87,13 +88,14 @@ export default function Navbar({
     >
       <div className="flex justify-between items-center px-4 md:px-16 max-w-7xl mx-auto h-full">
         {/* Brand Name */}
-        <div
+        <button
+          type="button"
           id="navbar-brand"
-          className="font-headline font-bold text-lg md:text-xl tracking-tight text-on-surface cursor-pointer"
+          className="font-headline font-bold text-lg md:text-xl tracking-tight text-on-surface cursor-pointer hover:text-primary transition-colors"
           onClick={() => handleNavClick('home')}
         >
           My Portfolio
-        </div>
+        </button>
 
         {/* Desktop Links */}
         <div id="desktop-menu" className="hidden md:flex gap-8 items-center">
@@ -183,6 +185,8 @@ export default function Navbar({
             onClick={() => setIsOpen(!isOpen)}
             className="md:hidden p-2.5 rounded-full hover:bg-surface-container-low transition-colors text-on-surface"
             aria-label="Toggle mobile menu"
+            aria-expanded={isOpen}
+            aria-controls="mobile-nav-panel"
           >
             {isOpen ? <X size={20} /> : <Menu size={20} />}
           </button>

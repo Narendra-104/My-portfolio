@@ -226,7 +226,7 @@ export const PORTFOLIO_DATA = {
 
   // ─── CONTACT ───────────────────────────────────────────────
   contact: {
-    email: "narendragond012@gmail.com",
+    email: "narendragond014@gmail.com",
     location: "Wagholi, Pune, Maharashtra, India",
     github: "https://github.com/Narendra-104",
     githubUsername: "Narendra-104",
@@ -391,7 +391,7 @@ ROLE 3: GenAI, ML & NLP Intern @ EduSkill (June 2026, Online)
 ━━━━━━━━━━━━━━━━━━━━━━━
 📬 CONTACT & HIRING
 ━━━━━━━━━━━━━━━━━━━━━━━
-Email: narendragond012@gmail.com
+Email: narendragond014@gmail.com
 Location: Wagholi, Pune, Maharashtra, India
 GitHub: https://github.com/Narendra-104 (Username: Narendra-104)
 LinkedIn: https://linkedin.com/in/narendra-gond-83a050329 (ID: narendra-gond-83a050329)

@@ -1,16 +1,14 @@
-import React, { useState, useEffect, FormEvent } from 'react';
+import { useState, useEffect, FormEvent } from 'react';
 import { insertContactMessage } from '../../lib/db';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, MapPin, Send, Github, Linkedin, MessageSquare, Trash2, CheckCircle, Compass, RotateCcw, Edit2, Check, X, ExternalLink, ShieldAlert, Lock } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Mail, MapPin, Send, Github, Linkedin, MessageSquare, Trash2, CheckCircle, Compass, RotateCcw, Edit2, Check, X, ExternalLink } from 'lucide-react';
 import { ContactMessage } from '../../types';
 
 interface ContactProps {
   isOwner?: boolean;
-  onShowGithubId?: () => void;
-  onShowLinkedinId?: () => void;
 }
 
-export default function Contact({ isOwner = false, onShowGithubId, onShowLinkedinId }: ContactProps) {
+export default function Contact({ isOwner = false }: ContactProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [inquiryType, setInquiryType] = useState('General Opportunity');
@@ -41,9 +39,6 @@ export default function Contact({ isOwner = false, onShowGithubId, onShowLinkedi
   const [isEditingGithub, setIsEditingGithub] = useState(false);
   const [tempGithub, setTempGithub] = useState(githubUrl);
   const [tempGithubHandle, setTempGithubHandle] = useState(githubHandle);
-
-  // Restricted Access Modal State for Viewers
-  const [restrictedModalData, setRestrictedModalData] = useState<{ platform: string; handle: string } | null>(null);
 
   // Communication Mode
   const [commsMode, setCommsMode] = useState<'incoming' | 'outgoing'>('incoming');
@@ -236,7 +231,7 @@ export default function Contact({ isOwner = false, onShowGithubId, onShowLinkedi
           `Message Body:\n=========================================\n${message}\n=========================================\n\n` +
           `---\nTransmitted & logged in your Supabase backend.`
         );
-        window.location.href = `mailto:narendragond012@gmail.com?subject=${mailtoSubject}&body=${mailtoBody}`;
+        window.location.href = `mailto:narendragond014@gmail.com?subject=${mailtoSubject}&body=${mailtoBody}`;
       } else {
         const newMsg: ContactMessage = {
           id: 'msg-' + Date.now(),
@@ -364,7 +359,7 @@ export default function Contact({ isOwner = false, onShowGithubId, onShowLinkedi
                   Profile Handles
                 </p>
                 <span className={`text-[9px] font-semibold px-2 py-0.5 rounded-full ${isOwner ? 'bg-primary/10 text-primary' : 'bg-surface-container-high text-on-surface-variant'}`}>
-                  {isOwner ? 'Owner Mode: Full Access' : 'Viewer Mode: Protected'}
+                  {isOwner ? 'Owner Mode: Full Access' : 'Public Profiles: Direct Access'}
                 </span>
               </div>
 
@@ -801,49 +796,6 @@ export default function Contact({ isOwner = false, onShowGithubId, onShowLinkedi
         </AnimatePresence>
 
       </div>
-
-      {/* Viewer Owner-Access-Only Pop-up Modal */}
-      <AnimatePresence>
-        {restrictedModalData && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="bg-surface-container-low border border-outline-variant/30 rounded-2xl p-6 max-w-sm w-full space-y-5 shadow-2xl text-center"
-            >
-              <div className="w-12 h-12 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto">
-                <ShieldAlert size={24} />
-              </div>
-
-              <div className="space-y-2">
-                <h3 className="font-headline text-base font-bold text-on-surface">
-                  Owner Access Only
-                </h3>
-                <p className="text-xs text-on-surface-variant leading-relaxed">
-                  Direct profile links for <strong className="text-on-surface">{restrictedModalData.platform}</strong> are restricted. Only the profile owner can view or access direct external links.
-                </p>
-              </div>
-
-              <div className="bg-surface-container-lowest p-3.5 rounded-xl border border-outline-variant/20">
-                <span className="text-[10px] text-on-surface-variant font-bold uppercase block mb-1">
-                  Public ID Handle
-                </span>
-                <span className="text-sm font-mono font-bold text-primary">
-                  {restrictedModalData.handle}
-                </span>
-              </div>
-
-              <button
-                onClick={() => setRestrictedModalData(null)}
-                className="w-full text-xs font-bold text-white bg-primary hover:bg-primary-hover py-2.5 rounded-xl transition-all cursor-pointer"
-              >
-                Understand & Close
-              </button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </section>
   );
 }

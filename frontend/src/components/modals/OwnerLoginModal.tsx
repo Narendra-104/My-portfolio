@@ -46,7 +46,7 @@ export default function OwnerLoginModal({ isOpen, onClose, onLoginSuccess }: Own
       const DEFAULT_HASH = '8ed705bfafba4059d447b2edf4ecef97b14bf3a13e10b170e46b3e708d7fb976';
       const customPasscode = localStorage.getItem('owner_custom_passcode');
       const isPassValid = customPasscode ? (passcode === customPasscode || inputHash === customPasscode) : inputHash === DEFAULT_HASH;
-      const validEmails = ['narendragond012@gmail.com', 'narendragond014@gmail.com'];
+      const validEmails = ['narendragond014@gmail.com', 'narendragond012@gmail.com'];
 
       if (validEmails.includes(sanitizedEmail) && isPassValid) {
         localStorage.setItem('is_owner', 'true');
@@ -129,7 +129,7 @@ export default function OwnerLoginModal({ isOpen, onClose, onLoginSuccess }: Own
               </span>
               <input
                 type="email"
-                placeholder="e.g. narendragond012@gmail.com"
+                placeholder="e.g. narendragond014@gmail.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={isLoading}

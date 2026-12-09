@@ -1,28 +1,28 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { NavSection } from './types';
 import { checkSupabaseHealth } from './lib/db';
 import { Cloud, CloudOff, AlertTriangle, Sparkles, X, MessageSquare, Github, Linkedin, ExternalLink } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 
 // Layout components
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 
-// Section components
+// Section components (Hero eager for fast initial paint; secondary sections lazy-loaded)
 import Hero from './components/sections/Hero';
-import About from './components/sections/About';
-import Projects from './components/sections/Projects';
-import Experience from './components/sections/Experience';
-import Resume from './components/sections/Resume';
-import Certificates from './components/sections/Certificates';
-import Contact from './components/sections/Contact';
+const About = lazy(() => import('./components/sections/About'));
+const Projects = lazy(() => import('./components/sections/Projects'));
+const Experience = lazy(() => import('./components/sections/Experience'));
+const Resume = lazy(() => import('./components/sections/Resume'));
+const Certificates = lazy(() => import('./components/sections/Certificates'));
+const Contact = lazy(() => import('./components/sections/Contact'));
 
 // AI components
-import PortfolioChat from './components/ai/PortfolioChat'; 
+const PortfolioChat = lazy(() => import('./components/ai/PortfolioChat'));
 
 // Modal components
-import OwnerLoginModal from './components/modals/OwnerLoginModal';
-import OwnerAnalyticsModal from './components/modals/OwnerAnalyticsModal';
+const OwnerLoginModal = lazy(() => import('./components/modals/OwnerLoginModal'));
+const OwnerAnalyticsModal = lazy(() => import('./components/modals/OwnerAnalyticsModal'));
 
 // Hooks
 import { useVisitorTracker } from './hooks/useVisitorTracker';
@@ -145,11 +145,23 @@ export default function App() {
     setIsDarkMode((prev) => !prev);
   };
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isGithubModalOpen) setIsGithubModalOpen(false);
+      else if (isLinkedinModalOpen) setIsLinkedinModalOpen(false);
+      else if (isChatOpen) setIsChatOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isChatOpen, isGithubModalOpen, isLinkedinModalOpen]);
+
   // Determine DB issues
   const tablesOk = dbHealth?.tables.projects && dbHealth?.tables.certificates && dbHealth?.tables.portfolio_settings;
   const dbOk = dbHealth?.connected && tablesOk;
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="relative min-h-screen bg-background text-on-surface flex flex-col font-sans antialiased overflow-x-hidden selection:bg-primary/20 selection:text-primary">
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-[10%] left-[-5%] w-96 h-96 rounded-full bg-primary/3 blur-[120px] dark:bg-primary/5" />
@@ -187,6 +199,8 @@ export default function App() {
       <AnimatePresence>
         {infoToast && (
           <motion.div
+            role="status"
+            aria-live="polite"
             initial={{ opacity: 0, y: -50, scale: 0.9, x: '-50%' }}
             animate={{ opacity: 1, y: 0, scale: 1, x: '-50%' }}
             exit={{ opacity: 0, y: -20, scale: 0.95, x: '-50%' }}
@@ -196,6 +210,7 @@ export default function App() {
             <span>{infoToast}</span>
             <button
               onClick={() => setInfoToast(null)}
+              aria-label="Dismiss notification"
               className="p-1 rounded-full hover:bg-white/10 text-white/75 hover:text-white transition-colors cursor-pointer"
             >
               <X size={12} />
@@ -223,17 +238,21 @@ export default function App() {
 
       <main className="flex-grow z-10 pt-20">
         {activeSection === 'home' && <Hero onNavigate={handleSectionClick} isOwner={isOwner} />}
-        {activeSection === 'about' && <About isOwner={isOwner} />}
-        {activeSection === 'projects' && <Projects isOwner={isOwner} />}
-        {activeSection === 'experience' && <Experience isOwner={isOwner} />}
-        {activeSection === 'resume' && <Resume isOwner={isOwner} />}
-        {activeSection === 'certificates' && <Certificates isOwner={isOwner} />}
-        {activeSection === 'contact' && (
-          <Contact
-            isOwner={isOwner}
-            onShowGithubId={() => setIsGithubModalOpen(true)}
-            onShowLinkedinId={() => setIsLinkedinModalOpen(true)}
-          />
+        {activeSection !== 'home' && (
+          <Suspense
+            fallback={
+              <div className="min-h-[50vh] flex items-center justify-center text-xs font-semibold text-on-surface-variant">
+                Loading section…
+              </div>
+            }
+          >
+            {activeSection === 'about' && <About isOwner={isOwner} />}
+            {activeSection === 'projects' && <Projects isOwner={isOwner} />}
+            {activeSection === 'experience' && <Experience isOwner={isOwner} />}
+            {activeSection === 'resume' && <Resume isOwner={isOwner} />}
+            {activeSection === 'certificates' && <Certificates isOwner={isOwner} />}
+            {activeSection === 'contact' && <Contact isOwner={isOwner} />}
+          </Suspense>
         )}
       </main>
 
@@ -265,6 +284,9 @@ export default function App() {
               className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[150] cursor-pointer"
             />
             <motion.div 
+              role="dialog"
+              aria-modal="true"
+              aria-label="Portfolio AI Assistant"
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
@@ -278,13 +300,22 @@ export default function App() {
                 </div>
                 <button 
                   onClick={() => setIsChatOpen(false)}
+                  aria-label="Close AI Assistant"
                   className="p-1.5 rounded-xl hover:bg-surface-container-high transition-colors text-on-surface-variant cursor-pointer"
                 >
                   <X size={16} />
                 </button>
               </div>
               <div className="flex-grow h-full overflow-hidden">
-                <PortfolioChat />
+                <Suspense
+                  fallback={
+                    <div className="h-full flex items-center justify-center text-xs text-on-surface-variant">
+                      Starting AI Assistant…
+                    </div>
+                  }
+                >
+                  <PortfolioChat />
+                </Suspense>
               </div>
             </motion.div>
           </>
@@ -303,6 +334,9 @@ export default function App() {
               className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[170] cursor-pointer"
             />
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="GitHub Profile"
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -317,6 +351,7 @@ export default function App() {
                 </div>
                 <button
                   onClick={() => setIsGithubModalOpen(false)}
+                  aria-label="Close GitHub Profile modal"
                   className="p-1 rounded-lg hover:bg-surface-container-high text-on-surface-variant cursor-pointer"
                 >
                   <X size={16} />
@@ -369,6 +404,9 @@ export default function App() {
               className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[170] cursor-pointer"
             />
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="LinkedIn Profile"
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -381,6 +419,7 @@ export default function App() {
                 </div>
                 <button
                   onClick={() => setIsLinkedinModalOpen(false)}
+                  aria-label="Close LinkedIn Profile modal"
                   className="p-1 rounded-lg hover:bg-surface-container-high text-on-surface-variant cursor-pointer"
                 >
                   <X size={16} />
@@ -425,16 +464,25 @@ export default function App() {
         onShowLinkedinId={() => setIsLinkedinModalOpen(true)}
       />
 
-      <OwnerLoginModal 
-        isOpen={isLoginModalOpen} 
-        onClose={() => setIsLoginModalOpen(false)} 
-        onLoginSuccess={() => { setIsOwner(true); setInfoToast('Welcome back, Owner!'); }} 
-      />
+      {isLoginModalOpen && (
+        <Suspense fallback={null}>
+          <OwnerLoginModal 
+            isOpen={isLoginModalOpen} 
+            onClose={() => setIsLoginModalOpen(false)} 
+            onLoginSuccess={() => { setIsOwner(true); setInfoToast('Welcome back, Owner!'); }} 
+          />
+        </Suspense>
+      )}
       
-      <OwnerAnalyticsModal 
-        isOpen={isAnalyticsOpen} 
-        onClose={() => setIsAnalyticsOpen(false)} 
-      />
+      {isAnalyticsOpen && (
+        <Suspense fallback={null}>
+          <OwnerAnalyticsModal 
+            isOpen={isAnalyticsOpen} 
+            onClose={() => setIsAnalyticsOpen(false)} 
+          />
+        </Suspense>
+      )}
     </div>
+    </MotionConfig>
   );
 }

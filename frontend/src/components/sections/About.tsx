@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion } from 'motion/react';
 import { GraduationCap, Award, Check, Edit3 } from 'lucide-react';
 import { ABOUT_DATA } from "../../data";
-import EditAboutModal from "../modals/EditAboutModal";
 import { fetchPortfolioSetting } from '../../lib/db';
+
+const EditAboutModal = lazy(() => import("../modals/EditAboutModal"));
 
 interface AboutProps {
   isOwner?: boolean;
@@ -159,7 +160,7 @@ export default function About({ isOwner = false }: AboutProps) {
                       CGPA: {aboutData.education.cgpa}
                     </p>
                   </div>
-                  {aboutData.education.honors?.map((honor, hIdx) => (
+                  {aboutData.education.honors?.map((honor: string, hIdx: number) => (
                     <div key={hIdx} className="flex items-center gap-2">
                       <div className="w-1.5 h-1.5 rounded-full bg-primary" />
                       <p className="font-sans text-xs text-on-surface-variant font-medium">
@@ -193,7 +194,7 @@ export default function About({ isOwner = false }: AboutProps) {
                 </div>
 
                 <ul className="space-y-3">
-                  {aboutData.specialization?.bullets?.map((bullet, idx) => (
+                  {aboutData.specialization?.bullets?.map((bullet: string, idx: number) => (
                     <li key={idx} className="flex items-start gap-2 text-on-surface-variant">
                       <span className="mt-1 flex-shrink-0 flex items-center justify-center w-4 h-4 rounded-full bg-secondary/10 text-secondary">
                         <Check size={10} strokeWidth={3} />
@@ -209,11 +210,15 @@ export default function About({ isOwner = false }: AboutProps) {
           </div>
         </div>
       </div>
-      <EditAboutModal 
-        isOpen={isEditModalOpen} 
-        onClose={() => setIsEditModalOpen(false)} 
-        onSave={checkUpdates} 
-      />
+      {isEditModalOpen && (
+        <Suspense fallback={null}>
+          <EditAboutModal 
+            isOpen={isEditModalOpen} 
+            onClose={() => setIsEditModalOpen(false)} 
+            onSave={checkUpdates} 
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

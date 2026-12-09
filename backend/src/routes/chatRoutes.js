@@ -3,10 +3,19 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 
 const router = express.Router();
 
-const STABLE_MODELS = [
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite'
-];   
+const DEFAULT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3-flash-preview'];
+const GEMINI_TIMEOUT_MS = 20000;
+const MAX_RETRIES_PER_MODEL = 1;
+
+function getConfiguredModels() {
+  const raw = process.env.GEMINI_MODELS;
+  if (!raw || typeof raw !== 'string') return DEFAULT_MODELS;
+  const parsed = raw
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  return parsed.length > 0 ? parsed : DEFAULT_MODELS;
+}
 
 function detectLanguageForFallback(text) {
   if (!text) return 'en';
@@ -16,9 +25,123 @@ function detectLanguageForFallback(text) {
   const hasDevanagari = /[\u0900-\u097F]/.test(text);
   if (hasDevanagari) {
     const marathiKeywords = ['आहे', 'काय', 'सांगा', 'कसे', 'माहिती', 'शिक्षण', 'बद्दल', 'झाले', 'नमस्कार', 'गुण'];
-    return marathiKeywords.some(w => lower.includes(w)) ? 'mr' : 'hi';
+    return marathiKeywords.some((w) => lower.includes(w)) ? 'mr' : 'hi';
   }
   return 'en';
+}
+
+function getLocalizedErrorReply(lang, category) {
+  const messages = {
+    quota: {
+      mr: 'क्षमस्व, सध्या AI सेवा मर्यादा पूर्ण झाली आहे. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.',
+      hi: 'क्षमा करें, वर्तमान में AI सेवा कोटा सीमा समाप्त हो गई है। कृपया थोड़ी देर बाद पुनः प्रयास करें।',
+      en: 'AI quota limit is temporarily reached. Please retry shortly.',
+    },
+    auth: {
+      mr: 'क्षमस्व, AI सेवा प्रमाणीकरण उपलब्ध नाही. मी स्थानिक माहितीवरून उत्तर देत आहे.',
+      hi: 'क्षमा करें, AI सेवा प्रमाणीकरण उपलब्ध नहीं है। मैं स्थानीय जानकारी से उत्तर दे रहा हूँ।',
+      en: 'AI service authentication is currently unavailable.',
+    },
+    timeout: {
+      mr: 'क्षमस्व, AI प्रतिसाद देण्यास जास्त वेळ लागत आहे. कृपया पुन्हा प्रयत्न करा.',
+      hi: 'क्षमा करें, AI से उत्तर मिलने में समय लग रहा है। कृपया पुनः प्रयास करें।',
+      en: 'AI request timed out. Please try again.',
+    },
+    generic: {
+      mr: 'क्षमस्व, सध्या AI सेवा उपलब्ध नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.',
+      hi: 'क्षमा करें, वर्तमान में AI सेवा उपलब्ध नहीं है। कृपया थोड़ी देर बाद पुनः प्रयास करें।',
+      en: 'AI service is temporarily unavailable. Please try again shortly.',
+    },
+  };
+  const bucket = messages[category] || messages.generic;
+  return bucket[lang] || bucket.en;
+}
+
+function extractRetryDelaySeconds(err) {
+  const msg = err?.message || '';
+  const retryHeader = err?.response?.headers?.get?.('retry-after');
+  if (retryHeader) {
+    const parsed = Number(retryHeader);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const match = msg.match(/retry(?:\s+in|Delay["']?\s*[:=]\s*["']?)\s*(\d+(?:\.\d+)?)s/i);
+  if (match) {
+    return Math.ceil(Number(match[1]));
+  }
+  return null;
+}
+
+function classifyGeminiError(err) {
+  const msg = String(err?.message || '');
+  const lower = msg.toLowerCase();
+  const status = err?.status || err?.statusCode || null;
+
+  if (err?.name === 'TimeoutError' || lower.includes('timed out') || lower.includes('timeout')) {
+    return { category: 'timeout', httpStatus: 504, retryable: true, retryAfterSeconds: 2 };
+  }
+
+  if (status === 429 || lower.includes('429') || lower.includes('quota exceeded') || lower.includes('resource_exhausted')) {
+    const retryAfterSeconds = extractRetryDelaySeconds(err);
+    // Only retry inline if provider asks for <= 4s; otherwise return 429 cleanly so client triggers local fallback immediately
+    return {
+      category: 'quota',
+      httpStatus: 429,
+      retryable: retryAfterSeconds !== null && retryAfterSeconds <= 4,
+      retryAfterSeconds,
+    };
+  }
+
+  if (
+    status === 401 ||
+    status === 403 ||
+    lower.includes('401') ||
+    lower.includes('403') ||
+    lower.includes('api key') ||
+    lower.includes('permission_denied')
+  ) {
+    return { category: 'auth', httpStatus: 403, retryable: false, retryAfterSeconds: null };
+  }
+
+  if (status === 404 || lower.includes('404') || lower.includes('not found') || lower.includes('not supported for generatecontent')) {
+    return { category: 'model_not_found', httpStatus: 502, retryable: false, tryNextModel: true, retryAfterSeconds: null };
+  }
+
+  if (status === 400 || lower.includes('400') || lower.includes('invalid_argument')) {
+    return { category: 'bad_request', httpStatus: 400, retryable: false, tryNextModel: false, retryAfterSeconds: null };
+  }
+
+  if (
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    lower.includes('503') ||
+    lower.includes('500') ||
+    lower.includes('unavailable') ||
+    lower.includes('econnreset') ||
+    lower.includes('fetch failed')
+  ) {
+    return { category: 'provider_unavailable', httpStatus: 503, retryable: true, retryAfterSeconds: 2 };
+  }
+
+  return { category: 'generic', httpStatus: 502, retryable: false, retryAfterSeconds: null };
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function withTimeout(promise, ms) {
+  let timerId;
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = setTimeout(() => {
+      const timeoutErr = new Error('Gemini request timed out');
+      timeoutErr.name = 'TimeoutError';
+      reject(timeoutErr);
+    }, ms);
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timerId));
 }
 
 // 🎯 ACCURATE & FULLY UPDATED PORTFOLIO KNOWLEDGE BASE
@@ -46,7 +169,7 @@ NARENDRA GOND'S PORTFOLIO DATA (BASELINE)
 - Bio: Attended JSPM University Pune (Wagholi). Focused on web application design, system architecture, AI integration, problem solving, and cost optimization.
 
 2. EDUCATION:
-- Degree: B-Tech in Computer Science Engineering
+- Degree: B-Tech in Computer Science Engineering (CSE)
 - University: JSPM University, Pune (Wagholi)
 - CGPA: 8.60 / 10 (Average CGPA)
   * 1st Year CGPA: 8.65 / 10
@@ -77,7 +200,7 @@ c) Placement Portal System:
    - Description: An enterprise platform automating resume scraping, AI candidate matching, and transparent cost/resource structure estimation.
 
 6. CONTACT & AVAILABILITY:
-- Email: narendragond012@gmail.com
+- Email: narendragond014@gmail.com
 - Status: Open to Full-Stack Engineering, AI Integration, and Software Development roles.
 `;
 
@@ -85,98 +208,150 @@ function formatHistoryForGemini(rawHistory) {
   if (!Array.isArray(rawHistory) || rawHistory.length === 0) return [];
 
   return rawHistory
-    .map(item => {
-      const role = (item.role === 'model' || item.role === 'assistant' || item.sender === 'ai' || item.sender === 'bot') 
-        ? 'model' 
-        : 'user';
+    .slice(-12)
+    .map((item) => {
+      const role =
+        item.role === 'model' || item.role === 'assistant' || item.sender === 'ai' || item.sender === 'bot'
+          ? 'model'
+          : 'user';
 
       const text = item.text || item.message || item.content || (item.parts && item.parts[0]?.text) || '';
-
       if (!text || typeof text !== 'string') return null;
 
-      return { role, parts: [{ text }] };
+      return { role, parts: [{ text: text.slice(0, 2000) }] };
     })
     .filter(Boolean);
 }
 
 async function generateWithFallback(genAI, userQuery, rawHistory, liveContext) {
   const cleanHistory = formatHistoryForGemini(rawHistory);
+  const models = getConfiguredModels();
   let lastError = null;
+  let lastClassified = null;
 
-  const dynamicInstruction = liveContext
-    ? `${SYSTEM_INSTRUCTION}\n\n=========================================\nUPDATED LIVE PORTFOLIO DATA (OVERRIDE ANY PREVIOUS DATA WITH THIS):\n${liveContext}`
+  const safeContext = typeof liveContext === 'string' ? liveContext.slice(0, 24000) : '';
+  const dynamicInstruction = safeContext
+    ? `${SYSTEM_INSTRUCTION}\n\n=========================================\nUPDATED LIVE PORTFOLIO DATA (OVERRIDE ANY PREVIOUS DATA WITH THIS):\n${safeContext}`
     : SYSTEM_INSTRUCTION;
 
-  for (const modelName of STABLE_MODELS) {
-    try {
-      const model = genAI.getGenerativeModel({ 
-        model: modelName,
-        systemInstruction: dynamicInstruction 
-      });
+  for (const modelName of models) {
+    for (let attempt = 0; attempt <= MAX_RETRIES_PER_MODEL; attempt++) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          systemInstruction: dynamicInstruction,
+        });
 
-      if (cleanHistory.length > 0) {
-        const chat = model.startChat({ history: cleanHistory });
-        const result = await chat.sendMessage(userQuery);
-        return result.response.text();
-      } else {
-        const result = await model.generateContent(userQuery);
-        return result.response.text();
+        const requestPromise =
+          cleanHistory.length > 0
+            ? model.startChat({ history: cleanHistory }).sendMessage(userQuery)
+            : model.generateContent(userQuery);
+
+        const result = await withTimeout(requestPromise, GEMINI_TIMEOUT_MS);
+        const text = result?.response?.text?.();
+        if (!text) {
+          throw new Error('Empty response from Gemini');
+        }
+        return text;
+      } catch (err) {
+        const classified = classifyGeminiError(err);
+        lastError = err;
+        lastClassified = classified;
+
+        console.warn(
+          `[Gemini] model="${modelName}" attempt=${attempt + 1} category=${classified.category} status=${classified.httpStatus}`
+        );
+
+        // Non-retryable errors for the whole request (400 bad request, 401/403 auth) should stop immediately
+        if (!classified.retryable && !classified.tryNextModel) {
+          err.classified = classified;
+          throw err;
+        }
+
+        // Model unavailable/not found -> move immediately to next configured fallback model
+        if (classified.tryNextModel) {
+          break;
+        }
+
+        // If quota exceeded with long wait (shared across models), fail fast to trigger local fallback
+        if (classified.category === 'quota' && !classified.retryable) {
+          break;
+        }
+
+        if (attempt < MAX_RETRIES_PER_MODEL) {
+          const baseDelay = classified.retryAfterSeconds
+            ? Math.min(classified.retryAfterSeconds * 1000, 4000)
+            : 400 * Math.pow(2, attempt);
+          const jitter = Math.floor(Math.random() * 200);
+          await sleep(baseDelay + jitter);
+        }
       }
-    } catch (err) {
-      console.warn(`⚠️ Model "${modelName}" failed: ${err.message}`);
-      lastError = err;
     }
   }
 
-  throw lastError || new Error('All Gemini models failed to process the request.');
+  const finalErr = lastError || new Error('All Gemini models failed to process the request.');
+  if (lastClassified) finalErr.classified = lastClassified;
+  throw finalErr;
 }
 
 router.post('/chat', async (req, res) => {
+  const { message, prompt, text, input, history, chatHistory, context } = req.body || {};
+  const rawQuery = message ?? prompt ?? text ?? input;
+  const userQuery = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+
+  if (!userQuery) {
+    return res.status(400).json({ error: 'A non-empty message string is required.' });
+  }
+  if (userQuery.length > 2000) {
+    return res.status(400).json({ error: 'Message exceeds maximum allowed length (2000 characters).' });
+  }
+
+  const lang = detectLanguageForFallback(userQuery);
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    const replyMsg = getLocalizedErrorReply(lang, 'auth');
+    return res.status(503).json({
+      error: 'AI provider is not configured on the server.',
+      errorCode: 'GEMINI_NOT_CONFIGURED',
+      reply: replyMsg,
+      response: replyMsg,
+      message: replyMsg,
+    });
+  }
+
   try {
-    const { message, prompt, text, input, history, chatHistory, context } = req.body;
-    const userQuery = message || prompt || text || input;
-
-    if (!userQuery) {
-      return res.status(400).json({ error: 'Message or prompt is required.' });
-    }
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(500).json({ error: 'GEMINI_API_KEY is missing in backend .env file.' });
-    }
-
     const genAI = new GoogleGenerativeAI(apiKey);
     const replyText = await generateWithFallback(genAI, userQuery, history || chatHistory, context);
 
-    return res.json({ 
-      reply: replyText, 
+    return res.json({
+      reply: replyText,
       response: replyText,
-      message: replyText
+      message: replyText,
+      source: 'gemini',
     });
   } catch (error) {
-    console.error('❌ Gemini Route Error:', error.message);
-    
-    if (error.message.includes('429') || error.message.includes('Quota exceeded')) {
-      const userQuery = req.body.message || req.body.prompt || req.body.text || req.body.input || '';
-      const lang = detectLanguageForFallback(userQuery);
-      let replyMsg = "API quota limit reached. Please retry in 1 minute.";
-      if (lang === 'mr') {
-        replyMsg = "क्षमस्व, सध्या API मर्यादा पूर्ण झाली आहे. कृपया १ मिनिटांनंतर पुन्हा प्रयत्न करा.";
-      } else if (lang === 'hi') {
-        replyMsg = "क्षमा करें, वर्तमान में API कोटा सीमा समाप्त हो गई है। कृपया 1 मिनट बाद पुनः प्रयास करें।";
-      }
+    const classified = error?.classified || classifyGeminiError(error);
+    const replyMsg = getLocalizedErrorReply(lang, classified.category);
 
-      return res.status(429).json({
-        error: 'API Rate limit reached.',
-        reply: replyMsg,
-        response: replyMsg,
-        message: replyMsg
-      });
+    if (classified.retryAfterSeconds) {
+      res.setHeader('Retry-After', String(classified.retryAfterSeconds));
     }
 
-    return res.status(500).json({ 
-      error: 'Failed to process AI request', 
-      details: error.message 
+    return res.status(classified.httpStatus).json({
+      error:
+        classified.category === 'quota'
+          ? 'API rate limit reached.'
+          : classified.category === 'auth'
+            ? 'AI provider authorization failed.'
+            : classified.category === 'timeout'
+              ? 'AI provider timed out.'
+              : 'Failed to process AI request.',
+      errorCode: classified.category.toUpperCase(),
+      retryAfterSeconds: classified.retryAfterSeconds,
+      reply: replyMsg,
+      response: replyMsg,
+      message: replyMsg,
     });
   }
 });

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Mic, MicOff, Send, Volume2, VolumeX, Square, Sparkles, AlertCircle, RefreshCw } from 'lucide-react';
 import { fetchProjects, fetchCertificates, fetchPortfolioSetting } from '../../lib/db';
+import { getApiUrl } from '../../lib/api';
 import type { Project, Certificate } from '../../types';
 
 interface Message {
@@ -611,6 +612,9 @@ export default function PortfolioChat() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const speechGenerationRef = useRef<number>(0);
 
   // ── Fetch all live portfolio data ──
   const loadAllData = useCallback(async () => {
@@ -729,14 +733,30 @@ export default function PortfolioChat() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const revokeCurrentAudioUrl = () => {
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+  };
+
   const stopSpeaking = () => {
+    speechGenerationRef.current += 1;
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.pause();
+      audioRef.current.src = '';
       audioRef.current = null;
     }
+    revokeCurrentAudioUrl();
   };
 
   useEffect(() => {
@@ -775,9 +795,62 @@ export default function PortfolioChat() {
     setMessages(prev => [...prev, { id: Math.random().toString(), sender: 'ai', text, timestamp: new Date() }]);
   };
 
+  const playBackendTts = async (cleanText: string, langCode: 'mr' | 'hi' | 'en', generation: number) => {
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+
+    try {
+      const res = await fetch(getApiUrl('/api/tts'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: cleanText, lang: langCode }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        return;
+      }
+
+      const blob = await res.blob();
+      if (!blob || blob.size === 0 || generation !== speechGenerationRef.current) {
+        return;
+      }
+
+      revokeCurrentAudioUrl();
+      const objectUrl = URL.createObjectURL(blob);
+      audioUrlRef.current = objectUrl;
+
+      const audio = new Audio(objectUrl);
+      audioRef.current = audio;
+
+      const cleanup = () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+        }
+        if (audioUrlRef.current === objectUrl) {
+          revokeCurrentAudioUrl();
+        }
+      };
+
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+
+      await audio.play();
+    } catch {
+      // Gracefully ignore abort, network, or autoplay errors without crashing UI
+      revokeCurrentAudioUrl();
+    } finally {
+      if (ttsAbortRef.current === controller) {
+        ttsAbortRef.current = null;
+      }
+    }
+  };
+
   const speakResponse = (text: string, activeLangCode?: string) => {
     if (isMuted) return;
     stopSpeaking();
+    const generation = speechGenerationRef.current;
+
     const clean = text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_#`•📌💻💼🎓👋📫🚀🏆☁️🧮👁️🔄✅ℹ️⚠️🤔😊🐍🎨⚙️💡🎯🌱📊📬📧🔗🏢]/g, '').trim();
     if (!clean) return;
 
@@ -785,7 +858,7 @@ export default function PortfolioChat() {
     const marathiKeywords = ['आहे', 'नाही', 'बद्दल', 'करा', 'माझे', 'कुठे', 'सांगा', 'नमस्कार', 'हॅलो', 'तुम्ही', 'प्रकल्प', 'प्रमाणपत्र', 'शिक्षण', 'कौशल्य', 'अनुभव', 'संपर्क', 'माहिती'];
     const hindiKeywords = ['है', 'हैं', 'नहीं', 'के बारे में', 'करें', 'मेरा', 'कहाँ', 'बताइए', 'नमस्ते', 'हैलो', 'परियोजना', 'प्रमाणपत्र', 'शिक्षा', 'कौशल', 'अनुभव', 'संपर्क', 'जानकारी'];
 
-    let langCode = 'en';
+    let langCode: 'mr' | 'hi' | 'en' = 'en';
     if (isDevanagari) {
       if (marathiKeywords.some(w => clean.includes(w)) || activeLangCode === 'mr-IN' || selectedLang === 'mr-IN') {
         langCode = 'mr';
@@ -801,66 +874,59 @@ export default function PortfolioChat() {
     }
 
     const targetLang = langCode === 'mr' ? 'mr-IN' : langCode === 'hi' ? 'hi-IN' : 'en-US';
+    const hasSpeechSynthesis = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    let matchedVoice: SpeechSynthesisVoice | undefined;
+    if (hasSpeechSynthesis) {
+      const vs = window.speechSynthesis.getVoices().length > 0
+        ? window.speechSynthesis.getVoices()
+        : voices;
+
+      // Strict language matching: never speak Marathi or Hindi using an English voice
+      if (langCode === 'mr') {
+        matchedVoice = vs.find(v => {
+          const l = v.lang.toLowerCase();
+          return l === 'mr' || l.startsWith('mr-') || v.name.toLowerCase().includes('marathi');
+        });
+      } else if (langCode === 'hi') {
+        matchedVoice = vs.find(v => {
+          const l = v.lang.toLowerCase();
+          return l === 'hi' || l.startsWith('hi-') || v.name.toLowerCase().includes('hindi');
+        });
+      } else {
+        matchedVoice = vs.find(v => v.lang.toLowerCase().startsWith('en'));
+      }
+    }
+
+    if (hasSpeechSynthesis && matchedVoice) {
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
       }
       window.speechSynthesis.cancel();
 
-      const vs = window.speechSynthesis.getVoices().length > 0
-        ? window.speechSynthesis.getVoices()
-        : voices;
-
-      // Intelligent voice lookup with Devanagari fallbacks
-      let matchedVoice: SpeechSynthesisVoice | undefined;
-
-      if (langCode === 'mr') {
-        // 1. Try exact Marathi voice
-        matchedVoice = vs.find(v => v.lang.toLowerCase().includes('mr'));
-        // 2. If Marathi voice not installed on OS, fallback to Hindi voice (reads Devanagari fluently)
-        if (!matchedVoice) {
-          matchedVoice = vs.find(v => v.lang.toLowerCase().includes('hi'));
-        }
-      } else if (langCode === 'hi') {
-        // 1. Try Hindi voice
-        matchedVoice = vs.find(v => v.lang.toLowerCase().includes('hi'));
-        // 2. Fallback to Marathi voice
-        if (!matchedVoice) {
-          matchedVoice = vs.find(v => v.lang.toLowerCase().includes('mr'));
-        }
-      }
-
-      // 3. Fallback to any Indian voice (e.g. en-IN or Google Indian English)
-      if (!matchedVoice && (langCode === 'mr' || langCode === 'hi')) {
-        matchedVoice = vs.find(v =>
-          v.lang.toLowerCase().includes('in') ||
-          v.name.toLowerCase().includes('india') ||
-          v.name.toLowerCase().includes('hindi') ||
-          v.name.toLowerCase().includes('kalpana')
-        );
-      }
-
-      // 4. Default English fallback
-      if (!matchedVoice && langCode === 'en') {
-        matchedVoice = vs.find(v => v.lang.toLowerCase().startsWith('en'));
-      }
-
       const utterance = new SpeechSynthesisUtterance(clean.substring(0, 350));
-      utterance.lang = matchedVoice ? matchedVoice.lang : targetLang;
-      if (matchedVoice) {
-        utterance.voice = matchedVoice;
-      }
-      utterance.rate = 0.9;
+      utterance.lang = matchedVoice.lang || targetLang;
+      utterance.voice = matchedVoice;
+      utterance.rate = 0.92;
       utterance.pitch = 1.0;
+      utterance.onerror = () => {
+        if (generation === speechGenerationRef.current) {
+          void playBackendTts(clean, langCode, generation);
+        }
+      };
 
       setTimeout(() => {
+        if (generation !== speechGenerationRef.current) return;
         if (window.speechSynthesis.paused) {
           window.speechSynthesis.resume();
         }
         window.speechSynthesis.speak(utterance);
       }, 50);
+      return;
     }
+
+    // Native voice unavailable for requested language — use secure backend TTS service
+    void playBackendTts(clean, langCode, generation);
   };
 
   const toggleListening = () => {
@@ -918,20 +984,12 @@ export default function PortfolioChat() {
     let aiReplyText = '';
 
     try {
-      // Try backend with full live context & language instruction
-      let response = await fetch('http://localhost:5000/api/chat', {
+      // Try configured backend API (Vite proxy in dev, VITE_API_BASE_URL in production)
+      const response = await fetch(getApiUrl('/api/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: textToSend, context }),
       }).catch(() => null);
-
-      if (!response || !response.ok) {
-        response = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: textToSend, context }),
-        }).catch(() => null);
-      }
 
       if (response && response.ok) {
         const data = await response.json();
@@ -971,11 +1029,13 @@ export default function PortfolioChat() {
             disabled={isLoadingData}
             className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors cursor-pointer disabled:opacity-40"
             title="Refresh live data from database"
+            aria-label="Refresh live data from database"
           >
             <RefreshCw size={12} className={isLoadingData ? 'animate-spin' : ''} />
           </button>
 
           <select
+            aria-label="Select speech language"
             value={selectedLang}
             onChange={(e) => setSelectedLang(e.target.value as any)}
             className="bg-zinc-800 text-zinc-300 text-[10px] font-bold px-2 py-1 rounded-md border border-zinc-700 focus:outline-none cursor-pointer"
@@ -989,6 +1049,7 @@ export default function PortfolioChat() {
             onClick={() => { if (isMuted) { setIsMuted(false); } else { setIsMuted(true); stopSpeaking(); } }}
             className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors cursor-pointer"
             title={isMuted ? 'Unmute AI Voice' : 'Mute AI Voice'}
+            aria-label={isMuted ? 'Unmute AI Voice' : 'Mute AI Voice'}
           >
             {isMuted ? <VolumeX size={14} className="text-red-400" /> : <Volume2 size={14} className="text-emerald-400" />}
           </button>
@@ -996,7 +1057,7 @@ export default function PortfolioChat() {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 font-sans text-xs">
+      <div role="log" aria-live="polite" aria-label="AI assistant conversation" className="flex-1 overflow-y-auto p-4 space-y-4 font-sans text-xs">
         {messages.map((msg) => (
           <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
             {msg.sender === 'ai' && (
@@ -1035,12 +1096,14 @@ export default function PortfolioChat() {
               : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700'
           }`}
           title={isListening ? 'Stop listening' : 'Start voice input'}
+          aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
         >
           {isListening ? <Square size={16} /> : <Mic size={16} />}
         </button>
 
         <input
           type="text"
+          aria-label="Ask the AI portfolio assistant"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') handleSend(input); }}
@@ -1050,6 +1113,7 @@ export default function PortfolioChat() {
 
         <button
           onClick={() => handleSend(input)}
+          aria-label="Send message"
           className="p-2.5 bg-primary text-white rounded-xl hover:bg-primary/90 transition-all cursor-pointer shadow-md"
         >
           <Send size={16} />

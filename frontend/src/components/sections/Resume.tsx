@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Download, Printer, Eye, X, Award, Briefcase, GraduationCap, Edit3 } from 'lucide-react';
 import { HERO_DATA, ABOUT_DATA, EXPERIENCE_DATA, RESUME_SKILLS } from "../../data";
-import EditResumeModal from "../modals/EditResumeModal";
 import { fetchPortfolioSetting } from '../../lib/db';
+
+const EditResumeModal = lazy(() => import("../modals/EditResumeModal"));
 
 interface ResumeProps {
   isOwner?: boolean;
@@ -167,20 +168,20 @@ export default function Resume({ isOwner = false }: ResumeProps) {
 ${profile.name.toUpperCase()} - PORTFOLIO RESUME
 ========================================
 Role: ${profile.role}
-Email: narendragond012@gmail.com
+Email: narendragond014@gmail.com
 Location: Pune, Maharashtra, India
 
 PROFESSIONAL SUMMARY
 ${profile.tagline}
 
 CORE SKILLS
-${skillsData.column1.map(s => `- ${s}`).join('\n')}
-${skillsData.column2.map(s => `- ${s}`).join('\n')}
+${skillsData.column1.map((s: string) => `- ${s}`).join('\n')}
+${skillsData.column2.map((s: string) => `- ${s}`).join('\n')}
 
 EXPERIENCE
-${experienceList.map(exp => `- ${exp.role} @ ${exp.company} (${exp.period})
+${experienceList.map((exp: any) => `- ${exp.role} @ ${exp.company} (${exp.period})
   * ${exp.description}
-  ${exp.bullets.map(b => `  - ${b}`).join('\n')}`).join('\n\n')}
+  ${exp.bullets.map((b: string) => `  - ${b}`).join('\n')}`).join('\n\n')}
 
 EDUCATION
 - ${aboutData.education.degree} - ${aboutData.education.institution} (${aboutData.education.period})
@@ -281,7 +282,7 @@ Generated from Portfolio Interactive Engine © 2026.
                     </p>
                   </div>
                   <div className="text-left md:text-right text-[10px] text-on-surface-variant font-semibold mt-4 md:mt-0 space-y-0.5">
-                    <p>narendragond012@gmail.com</p>
+                    <p>narendragond014@gmail.com</p>
                     <p>Pune, Maharashtra, India</p>
                   </div>
                 </div>
@@ -305,12 +306,12 @@ Generated from Portfolio Interactive Engine © 2026.
                     </h3>
                     <div className="grid grid-cols-2 gap-4 text-[11px] text-on-surface-variant/90">
                       <div className="space-y-1">
-                        {skillsData.column1.map((s, i) => (
+                        {skillsData.column1.map((s: string, i: number) => (
                           <p key={i}>• {s}</p>
                         ))}
                       </div>
                       <div className="space-y-1">
-                        {skillsData.column2.map((s, i) => (
+                        {skillsData.column2.map((s: string, i: number) => (
                           <p key={i}>• {s}</p>
                         ))}
                       </div>
@@ -323,13 +324,13 @@ Generated from Portfolio Interactive Engine © 2026.
                       Experience
                     </h3>
                     <div className="space-y-3">
-                      {experienceList.map((exp, i) => (
+                      {experienceList.map((exp: any, i: number) => (
                         <div key={i} className="text-[11px]">
                           <div className="flex justify-between font-bold text-slate-800 dark:text-slate-200">
                             <span>{exp.role} @ {exp.company}</span>
                             <span>{exp.period}</span>
                           </div>
-                          {exp.bullets.map((b, bIdx) => (
+                          {exp.bullets.map((b: string, bIdx: number) => (
                             <p key={bIdx} className="text-[10px] text-on-surface-variant italic mt-1 pl-2">
                               • {b}
                             </p>
@@ -423,7 +424,7 @@ Generated from Portfolio Interactive Engine © 2026.
                   </div>
                   <div className="mt-4 md:mt-0 font-medium text-slate-600 dark:text-slate-400 space-y-1 text-xs md:text-right">
                     <p className="flex items-center gap-1 md:justify-end">
-                      <span className="font-bold">Email:</span> narendragond012@gmail.com
+                      <span className="font-bold">Email:</span> narendragond014@gmail.com
                     </p>
                     <p className="flex items-center gap-1 md:justify-end">
                       <span className="font-bold">Location:</span> Pune, Maharashtra, India
@@ -452,12 +453,12 @@ Generated from Portfolio Interactive Engine © 2026.
                     </h2>
                     <div className="grid grid-cols-2 gap-2 text-on-surface-variant font-medium">
                       <div className="space-y-1.5">
-                        {skillsData.column1.map((s, i) => (
+                        {skillsData.column1.map((s: string, i: number) => (
                           <p key={i} className="flex items-center gap-1.5">• {s}</p>
                         ))}
                       </div>
                       <div className="space-y-1.5">
-                        {skillsData.column2.map((s, i) => (
+                        {skillsData.column2.map((s: string, i: number) => (
                           <p key={i} className="flex items-center gap-1.5">• {s}</p>
                         ))}
                       </div>
@@ -476,7 +477,7 @@ Generated from Portfolio Interactive Engine © 2026.
                       <p className="font-semibold text-on-surface-variant">{aboutData.education.degree} (CGPA: {aboutData.education.cgpa})</p>
                       <ul className="text-on-surface-variant list-disc pl-4 space-y-0.5">
                         <li>{aboutData.education.details}</li>
-                        {aboutData.education.honors?.map((hon, hIdx) => (
+                        {aboutData.education.honors?.map((hon: string, hIdx: number) => (
                           <li key={hIdx}>{hon}</li>
                         ))}
                       </ul>
@@ -492,7 +493,7 @@ Generated from Portfolio Interactive Engine © 2026.
 
                   <div className="space-y-6">
                     {/* Direct Map of Experiences */}
-                    {experienceList.map((exp, i) => (
+                    {experienceList.map((exp: any, i: number) => (
                       <div key={i} className="space-y-2">
                         <div className="flex justify-between font-bold">
                           <span className="text-slate-800 dark:text-slate-200 text-sm">{exp.role} @ {exp.company}</span>
@@ -500,7 +501,7 @@ Generated from Portfolio Interactive Engine © 2026.
                         </div>
                         <p className="text-on-surface-variant font-medium">{exp.description}</p>
                         <ul className="list-disc pl-4 space-y-1.5 text-on-surface-variant font-medium">
-                          {exp.bullets.map((bullet, idx) => (
+                          {exp.bullets.map((bullet: string, idx: number) => (
                             <li key={idx}>{bullet}</li>
                           ))}
                         </ul>
@@ -524,10 +525,14 @@ Generated from Portfolio Interactive Engine © 2026.
         )}
       </AnimatePresence>
 
-      <EditResumeModal
-        isOpen={isEditModalOpen}
-        onClose={() => setIsEditModalOpen(false)}
-      />
+      {isEditModalOpen && (
+        <Suspense fallback={null}>
+          <EditResumeModal
+            isOpen={isEditModalOpen}
+            onClose={() => setIsEditModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

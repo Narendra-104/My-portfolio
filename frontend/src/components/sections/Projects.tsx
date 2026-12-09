@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import { 
   Github, ExternalLink, Plus, Edit3, Trash2, X, 
   Sparkles, Filter, Search, Check, ArrowRight, AlertTriangle,
-  Upload, Lock
+  Upload
 } from 'lucide-react';
 import { PROJECTS_DATA } from "../../data";
 import AutoUploadForm from '../AutoUploadForm';
@@ -29,7 +29,7 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
-  const [ownerOnlyModalOpen, setOwnerOnlyModalOpen] = useState(false);
+
 
   // Client-side Editor Mode
   const [isEditMode, setIsEditMode] = useState<boolean>(() => {
@@ -841,41 +841,6 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
     <AutoUploadForm />
   </div>
 )}
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Owner Only Restricted Modal */}
-      <AnimatePresence>
-        {ownerOnlyModalOpen && (
-          <div className="fixed inset-0 z-[140] flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/80 backdrop-blur-md"
-              onClick={() => setOwnerOnlyModalOpen(false)}
-            />
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="relative w-full max-w-sm bg-surface-container-lowest border border-outline/25 rounded-2xl shadow-2xl p-6 text-center z-10"
-            >
-              <div className="w-12 h-12 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-4 border border-amber-500/20">
-                <Lock size={24} />
-              </div>
-              <h3 className="font-headline font-bold text-lg text-on-surface mb-2">Restricted Access</h3>
-              <p className="text-xs text-on-surface-variant leading-relaxed mb-6">
-                Live web demonstrations are accessible exclusively to verified profile owners or authorized recruiter sessions.
-              </p>
-              <button
-                onClick={() => setOwnerOnlyModalOpen(false)}
-                className="w-full py-2.5 bg-primary text-white text-xs font-bold rounded-xl shadow-md hover:bg-primary-hover transition-colors cursor-pointer"
-              >
-                Understand & Dismiss
-              </button>
             </motion.div>
           </div>
         )}

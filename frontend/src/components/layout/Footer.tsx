@@ -46,12 +46,13 @@ export default function Footer({
       <div className="flex flex-col md:flex-row justify-between items-center px-4 md:px-16 max-w-7xl mx-auto gap-8">
         {/* Left trademark info */}
         <div className="flex flex-col items-center md:items-start text-center md:text-left gap-1">
-          <span
+          <button
+            type="button"
             onClick={() => onNavigate('home')}
-            className="font-headline text-base font-extrabold text-on-surface hover:text-primary transition-colors cursor-pointer"
+            className="font-headline text-base font-extrabold text-on-surface hover:text-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary rounded"
           >
             Narendra Gond
-          </span>
+          </button>
           <p className="font-sans text-[11px] text-on-surface-variant font-medium mt-0.5">
             © {new Date().getFullYear()} Narendra Gond. All rights reserved.
           </p>
@@ -74,8 +75,6 @@ export default function Footer({
         {/* Right navigation / social endpoints */}
         <div className="flex flex-wrap justify-center gap-6 md:gap-8">
           {links.map((link) => {
-            const isSocial = link.isLinkedin || link.isGithub;
-
             if (link.url) {
               return (
                 <a
