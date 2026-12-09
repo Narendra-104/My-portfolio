@@ -59,7 +59,7 @@ export default function About({ isOwner = false }: AboutProps) {
   return (
     <section
       id="about"
-      className="py-24 bg-surface-container-low border-y border-outline-variant/10 scroll-mt-12"
+      className="py-24 bg-surface-container-low border-y border-outline-variant/10 scroll-mt-20"
     >
       <div className="max-w-7xl mx-auto px-4 md:px-16">
         <div className="grid md:grid-cols-12 gap-12">
@@ -73,9 +73,9 @@ export default function About({ isOwner = false }: AboutProps) {
             className="md:col-span-4 flex flex-col items-start text-left"
           >
             <div className="flex items-center gap-3 mb-3">
-              <h1 className="font-headline text-3xl font-bold text-on-surface tracking-tight">
+              <h2 className="font-headline text-3xl font-bold text-on-surface tracking-tight">
                 About Me
-              </h1>
+              </h2>
               {isOwner && (
                 <button
                   onClick={() => setIsEditModalOpen(true)}

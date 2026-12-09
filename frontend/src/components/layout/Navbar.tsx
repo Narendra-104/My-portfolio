@@ -63,17 +63,10 @@ export default function Navbar({
     return () => clearInterval(interval);
   }, [isOwner]);
 
-  const handleNavClick = (sectionId: NavSection) => {
+  const handleNavClick = (sectionId: NavSection, e?: React.MouseEvent) => {
+    e?.preventDefault();
     onSectionClick(sectionId);
     setIsOpen(false);
-
-    const element = document.getElementById(sectionId);
-    if (element) {
-      element.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
-    }
   };
 
   return (
@@ -100,10 +93,12 @@ export default function Navbar({
         {/* Desktop Links */}
         <div id="desktop-menu" className="hidden md:flex gap-8 items-center">
           {navItems.map((item) => (
-            <button
+            <a
               key={item.id}
               id={`nav-link-${item.id}`}
-              onClick={() => handleNavClick(item.id)}
+              href={`#${item.id}`}
+              aria-current={activeSection === item.id ? 'location' : undefined}
+              onClick={(e) => handleNavClick(item.id, e)}
               className={`font-sans text-sm font-medium transition-colors hover:text-primary py-1 relative ${
                 activeSection === item.id
                   ? 'text-primary font-bold'
@@ -118,7 +113,7 @@ export default function Navbar({
                   transition={{ type: 'spring', stiffness: 350, damping: 30 }}
                 />
               )}
-            </button>
+            </a>
           ))}
         </div>
 
@@ -206,18 +201,20 @@ export default function Navbar({
           >
             <div className="flex flex-col py-4 px-6 gap-3">
               {navItems.map((item) => (
-                <button
+                <a
                   key={item.id}
                   id={`mobile-nav-link-${item.id}`}
-                  onClick={() => handleNavClick(item.id)}
-                  className={`text-left font-sans text-base font-semibold py-2.5 px-3 rounded-lg transition-colors ${
+                  href={`#${item.id}`}
+                  aria-current={activeSection === item.id ? 'location' : undefined}
+                  onClick={(e) => handleNavClick(item.id, e)}
+                  className={`block text-left font-sans text-base font-semibold py-2.5 px-3 rounded-lg transition-colors ${
                     activeSection === item.id
                       ? 'bg-primary/10 text-primary'
                       : 'text-on-surface hover:bg-surface-container-low'
                   }`}
                 >
                   {item.label}
-                </button>
+                </a>
               ))}
 
               {/* Mobile AI Assistant Menu Row 📱 */}

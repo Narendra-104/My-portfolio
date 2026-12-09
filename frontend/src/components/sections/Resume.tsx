@@ -207,7 +207,7 @@ Generated from Portfolio Interactive Engine © 2026.
   };
 
   return (
-    <section id="resume" className="py-24 bg-background scroll-mt-12 text-left">
+    <section id="resume" className="py-24 bg-background scroll-mt-20 text-left">
       <div className="max-w-7xl mx-auto px-4 md:px-16 mb-16">
         <div className="flex flex-col lg:flex-row gap-16 items-start">
           
@@ -216,9 +216,9 @@ Generated from Portfolio Interactive Engine © 2026.
             <span className="text-primary font-headline text-xs font-bold uppercase tracking-widest block">
               Curriculum Vitae
             </span>
-            <h1 className="font-headline text-3xl font-bold text-on-surface leading-tight">
+            <h2 className="font-headline text-3xl font-bold text-on-surface leading-tight">
               Professional Trajectory
-            </h1>
+            </h2>
             <p className="font-sans text-xs text-on-surface-variant font-medium leading-relaxed">
               A detailed overview of my technical expertise, academic background, and professional accomplishments. Optimized for both ATS systems and human readability.
             </p>
@@ -274,9 +274,9 @@ Generated from Portfolio Interactive Engine © 2026.
                 {/* Header */}
                 <div className="flex flex-col md:flex-row justify-between border-b border-outline-variant/20 pb-6 mb-6">
                   <div className="text-left">
-                    <h2 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white font-headline">
+                    <h3 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white font-headline">
                       {profile.name}
-                    </h2>
+                    </h3>
                     <p className="text-xs text-primary font-bold tracking-wider uppercase mt-1">
                       {profile.role}
                     </p>
@@ -291,9 +291,9 @@ Generated from Portfolio Interactive Engine © 2026.
                 <div className="space-y-6 text-left">
                   {/* Summary */}
                   <div className="space-y-2">
-                    <h3 className="text-[9px] font-extrabold uppercase tracking-widest text-secondary font-headline">
+                    <h4 className="text-[9px] font-extrabold uppercase tracking-widest text-secondary font-headline">
                       Professional Summary
-                    </h3>
+                    </h4>
                     <p className="text-[11px] text-on-surface-variant/90 leading-relaxed">
                       {profile.tagline}
                     </p>
@@ -301,9 +301,9 @@ Generated from Portfolio Interactive Engine © 2026.
 
                   {/* Core skills */}
                   <div className="space-y-2">
-                    <h3 className="text-[9px] font-extrabold uppercase tracking-widest text-secondary font-headline">
+                    <h4 className="text-[9px] font-extrabold uppercase tracking-widest text-secondary font-headline">
                       Core Skills
-                    </h3>
+                    </h4>
                     <div className="grid grid-cols-2 gap-4 text-[11px] text-on-surface-variant/90">
                       <div className="space-y-1">
                         {skillsData.column1.map((s: string, i: number) => (
@@ -320,9 +320,9 @@ Generated from Portfolio Interactive Engine © 2026.
 
                   {/* Experience log */}
                   <div className="space-y-3">
-                    <h3 className="text-[9px] font-extrabold uppercase tracking-widest text-secondary font-headline">
+                    <h4 className="text-[9px] font-extrabold uppercase tracking-widest text-secondary font-headline">
                       Experience
-                    </h3>
+                    </h4>
                     <div className="space-y-3">
                       {experienceList.map((exp: any, i: number) => (
                         <div key={i} className="text-[11px]">
@@ -415,9 +415,9 @@ Generated from Portfolio Interactive Engine © 2026.
                 {/* Print Title Block */}
                 <div className="flex flex-col md:flex-row justify-between items-start border-b-2 border-primary pb-6">
                   <div>
-                    <h1 className="text-3xl font-extrabold font-headline text-slate-900 dark:text-white">
+                    <h2 className="text-3xl font-extrabold font-headline text-slate-900 dark:text-white">
                       {profile.name}
-                    </h1>
+                    </h2>
                     <p className="text-sm font-semibold text-primary tracking-wide uppercase mt-1">
                       {profile.role}
                     </p>
@@ -437,9 +437,9 @@ Generated from Portfolio Interactive Engine © 2026.
 
                 {/* Section Summary */}
                 <div className="space-y-3">
-                  <h2 className="text-xs font-extrabold text-primary uppercase tracking-widest flex items-center gap-2 border-b border-outline-variant/10 pb-1">
+                  <h3 className="text-xs font-extrabold text-primary uppercase tracking-widest flex items-center gap-2 border-b border-outline-variant/10 pb-1">
                     <Award size={14} /> Professional Summary
-                  </h2>
+                  </h3>
                   <p className="leading-relaxed text-on-surface-variant font-medium">
                     {profile.tagline}
                   </p>
@@ -448,9 +448,9 @@ Generated from Portfolio Interactive Engine © 2026.
                 {/* Grid Skills & Education */}
                 <div className="grid md:grid-cols-2 gap-8">
                   <div className="space-y-4">
-                    <h2 className="text-xs font-extrabold text-primary uppercase tracking-widest flex items-center gap-2 border-b border-outline-variant/10 pb-1">
+                    <h3 className="text-xs font-extrabold text-primary uppercase tracking-widest flex items-center gap-2 border-b border-outline-variant/10 pb-1">
                       <Briefcase size={14} /> Core Technical Expertise
-                    </h2>
+                    </h3>
                     <div className="grid grid-cols-2 gap-2 text-on-surface-variant font-medium">
                       <div className="space-y-1.5">
                         {skillsData.column1.map((s: string, i: number) => (
@@ -466,9 +466,9 @@ Generated from Portfolio Interactive Engine © 2026.
                   </div>
 
                   <div className="space-y-4">
-                    <h2 className="text-xs font-extrabold text-primary uppercase tracking-widest flex items-center gap-2 border-b border-outline-variant/10 pb-1">
+                    <h3 className="text-xs font-extrabold text-primary uppercase tracking-widest flex items-center gap-2 border-b border-outline-variant/10 pb-1">
                       <GraduationCap size={14} /> Education Background
-                    </h2>
+                    </h3>
                     <div className="space-y-2">
                       <div className="flex justify-between font-bold">
                         <span className="text-slate-800 dark:text-slate-200">{aboutData.education.institution}</span>
@@ -487,9 +487,9 @@ Generated from Portfolio Interactive Engine © 2026.
 
                 {/* Full experience detail list */}
                 <div className="space-y-4">
-                  <h2 className="text-xs font-extrabold text-primary uppercase tracking-widest flex items-center gap-2 border-b border-outline-variant/10 pb-1">
+                  <h3 className="text-xs font-extrabold text-primary uppercase tracking-widest flex items-center gap-2 border-b border-outline-variant/10 pb-1">
                     <Briefcase size={14} /> Chronological Work Experience
-                  </h2>
+                  </h3>
 
                   <div className="space-y-6">
                     {/* Direct Map of Experiences */}

@@ -311,7 +311,7 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
   return (
     <section 
       id="projects" 
-      className="py-24 bg-surface scroll-mt-12"
+      className="py-24 bg-surface scroll-mt-20"
     >
       <div className="max-w-7xl mx-auto px-4 md:px-16">
         <div className="grid md:grid-cols-12 gap-12 mb-12">
@@ -323,9 +323,9 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
             transition={{ duration: 0.6 }}
             className="md:col-span-4 flex flex-col items-start text-left"
           >
-            <h1 className="font-headline text-3xl font-bold text-on-surface mb-3 tracking-tight">
+            <h2 className="font-headline text-3xl font-bold text-on-surface mb-3 tracking-tight">
               Projects Case Studies
-            </h1>
+            </h2>
             <div className="w-12 h-1 bg-primary rounded-full mb-4" />
             <p className="text-on-surface-variant font-medium text-sm leading-relaxed mb-6">
               A collection of structural logic, algorithm design implementations, and cloud utilities built during active sprints and internships.
@@ -482,9 +482,9 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
 
                 <div className="p-6 flex-grow flex flex-col justify-between">
                   <div>
-                    <h2 className="font-headline text-lg font-bold text-on-surface mb-2 group-hover:text-primary transition-colors leading-snug">
+                    <h3 className="font-headline text-lg font-bold text-on-surface mb-2 group-hover:text-primary transition-colors leading-snug">
                       {project.title}
-                    </h2>
+                    </h3>
                     <p className="text-xs text-on-surface-variant leading-relaxed line-clamp-2 mb-4 font-normal">
                       {project.description}
                     </p>

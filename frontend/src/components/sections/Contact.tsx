@@ -350,7 +350,7 @@ export default function Contact({ isOwner = false }: ContactProps) {
   };
 
   return (
-    <section id="contact" className="py-24 bg-background scroll-mt-12 text-left">
+    <section id="contact" className="py-24 bg-background scroll-mt-20 text-left">
       <div className="max-w-7xl mx-auto px-4 md:px-16">
         
         <div className="grid lg:grid-cols-2 gap-16 items-start">
@@ -361,9 +361,9 @@ export default function Contact({ isOwner = false }: ContactProps) {
               <span className="text-primary font-headline text-xs font-bold uppercase tracking-widest mb-3 block">
                 Connectivity
               </span>
-              <h1 className="font-headline text-3xl font-bold text-on-surface">
+              <h2 className="font-headline text-3xl font-bold text-on-surface">
                 Start a Conversation
-              </h1>
+              </h2>
             </div>
 
             {/* Address rows info */}

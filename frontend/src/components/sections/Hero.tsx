@@ -109,7 +109,7 @@ export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
   return (
     <section
       id="home"
-      className="relative min-h-screen flex items-center pt-28 pb-16 overflow-hidden bg-background"
+      className="relative min-h-screen flex items-center pt-28 pb-16 overflow-hidden bg-background scroll-mt-20"
     >
       {/* Decorative gradient spot */}
       <div className="absolute top-[20%] left-[10%] w-72 h-72 rounded-full bg-primary/10 blur-3xl pointer-events-none" />

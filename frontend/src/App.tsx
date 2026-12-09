@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { NavSection } from './types';
 import { checkSupabaseHealth } from './lib/db';
 import { Cloud, CloudOff, AlertTriangle, Sparkles, X, MessageSquare, Github, Linkedin, ExternalLink } from 'lucide-react';
@@ -27,9 +27,22 @@ const OwnerAnalyticsModal = lazy(() => import('./components/modals/OwnerAnalytic
 // Hooks
 import { useVisitorTracker } from './hooks/useVisitorTracker';
 
+const VALID_SECTIONS: NavSection[] = ['home', 'about', 'projects', 'experience', 'resume', 'certificates', 'contact'];
+
+function getSectionFromHash(): NavSection {
+  if (typeof window === 'undefined') return 'home';
+  const raw = window.location.hash.replace(/^#/, '') as NavSection;
+  return VALID_SECTIONS.includes(raw) ? raw : 'home';
+}
+
 export default function App() {
   useVisitorTracker();
-  const [activeSection, setActiveSection] = useState<NavSection>('home');
+  const [activeSection, setActiveSection] = useState<NavSection>(getSectionFromHash);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const isProgrammaticScrollRef = useRef<boolean>(false);
+  const programmaticTimerRef = useRef<number | null>(null);
+  const scrollRetryTimerRef = useRef<number | null>(null);
+  const ratiosRef = useRef<Map<NavSection, number>>(new Map());
 
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     const saved = localStorage.getItem('alex_portfolio_dark_mode');
@@ -124,10 +137,181 @@ export default function App() {
     localStorage.setItem('alex_portfolio_dark_mode', String(isDarkMode));
   }, [isDarkMode]);
 
-  const handleSectionClick = (sectionId: NavSection) => {
+  const scrollToSectionElement = useCallback((sectionId: NavSection, instant: boolean = false) => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const behavior: ScrollBehavior = instant || prefersReduced ? 'auto' : 'smooth';
+
+    if (programmaticTimerRef.current !== null) {
+      window.clearTimeout(programmaticTimerRef.current);
+    }
+    isProgrammaticScrollRef.current = true;
+    programmaticTimerRef.current = window.setTimeout(() => {
+      isProgrammaticScrollRef.current = false;
+      programmaticTimerRef.current = null;
+    }, behavior === 'smooth' ? 950 : 600);
+
+    if (scrollRetryTimerRef.current !== null) {
+      window.clearTimeout(scrollRetryTimerRef.current);
+      scrollRetryTimerRef.current = null;
+    }
+
+    const sectionIndex = VALID_SECTIONS.indexOf(sectionId);
+    const requiredIds = VALID_SECTIONS.slice(0, Math.max(1, sectionIndex + 1));
+
+    let attempts = 0;
+    const tryScroll = () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+      const allReady = requiredIds.every((id) => Boolean(document.querySelector(`section#${id}`)));
+      const target = document.querySelector(`section#${sectionId}`) || document.getElementById(sectionId);
+      if (target) {
+        if (allReady || !instant || attempts >= 25) {
+          target.scrollIntoView({ behavior, block: 'start' });
+          if (allReady || attempts >= 25) {
+            scrollRetryTimerRef.current = null;
+            return;
+          }
+        }
+      }
+      if (attempts < 40) {
+        attempts += 1;
+        scrollRetryTimerRef.current = window.setTimeout(tryScroll, 50);
+      } else {
+        scrollRetryTimerRef.current = null;
+      }
+    };
+    tryScroll();
+  }, []);
+
+  const handleSectionClick = useCallback((sectionId: NavSection) => {
     setActiveSection(sectionId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+    const targetHash = `#${sectionId}`;
+    if (window.location.hash !== targetHash) {
+      window.history.pushState(null, '', targetHash);
+    }
+    scrollToSectionElement(sectionId, false);
+  }, [scrollToSectionElement]);
+
+  // Support initial deep-link hashes (#projects, #contact, etc.) and browser Back/Forward
+  useEffect(() => {
+    const initial = getSectionFromHash();
+    if (initial !== 'home' || window.location.hash === '#home') {
+      scrollToSectionElement(initial, true);
+    }
+
+    const handleHashChange = () => {
+      const next = getSectionFromHash();
+      setActiveSection(next);
+      scrollToSectionElement(next, false);
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+      if (programmaticTimerRef.current !== null) {
+        window.clearTimeout(programmaticTimerRef.current);
+      }
+      if (scrollRetryTimerRef.current !== null) {
+        window.clearTimeout(scrollRetryTimerRef.current);
+      }
+    };
+  }, [scrollToSectionElement]);
+
+  // Automatic active navigation tracking via IntersectionObserver
+  useEffect(() => {
+    const rootEl = mainRef.current;
+    if (!rootEl || typeof IntersectionObserver === 'undefined') return;
+
+    const updateActiveFromVisibility = () => {
+      if (isProgrammaticScrollRef.current) return;
+
+      let nextSection: NavSection | null = null;
+
+      if (window.scrollY < 40) {
+        nextSection = 'home';
+      } else if (
+        document.documentElement.scrollHeight > window.innerHeight + 40 &&
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24
+      ) {
+        nextSection = 'contact';
+      } else {
+        const vh = window.innerHeight;
+        let bestVisiblePx = 0;
+        for (const sec of VALID_SECTIONS) {
+          const el = document.getElementById(sec);
+          if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          const visiblePx = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 80));
+          if (visiblePx > bestVisiblePx) {
+            bestVisiblePx = visiblePx;
+            nextSection = sec;
+          }
+        }
+      }
+
+      if (!nextSection) return;
+
+      setActiveSection((prev) => (prev === nextSection ? prev : nextSection));
+
+      const desiredHash = `#${nextSection}`;
+      if (
+        window.location.hash !== desiredHash &&
+        !(nextSection === 'home' && !window.location.hash)
+      ) {
+        window.history.replaceState(null, '', desiredHash);
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = entry.target.id as NavSection;
+          if (VALID_SECTIONS.includes(id)) {
+            ratiosRef.current.set(id, entry.isIntersecting ? entry.intersectionRatio : 0);
+          }
+        }
+        updateActiveFromVisibility();
+      },
+      {
+        rootMargin: '-88px 0px -35% 0px',
+        threshold: [0, 0.1, 0.25, 0.5, 0.75],
+      }
+    );
+
+    const observeSections = () => {
+      observer.disconnect();
+      for (const sec of VALID_SECTIONS) {
+        const el = document.getElementById(sec);
+        if (el) observer.observe(el);
+      }
+    };
+
+    observeSections();
+
+    const mutationObserver = new MutationObserver(() => {
+      observeSections();
+    });
+    mutationObserver.observe(rootEl, { childList: true, subtree: true });
+
+    const unlockProgrammatic = () => {
+      if (isProgrammaticScrollRef.current) {
+        isProgrammaticScrollRef.current = false;
+      }
+    };
+
+    window.addEventListener('scroll', updateActiveFromVisibility, { passive: true });
+    window.addEventListener('wheel', unlockProgrammatic, { passive: true });
+    window.addEventListener('touchstart', unlockProgrammatic, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      mutationObserver.disconnect();
+      window.removeEventListener('scroll', updateActiveFromVisibility);
+      window.removeEventListener('wheel', unlockProgrammatic);
+      window.removeEventListener('touchstart', unlockProgrammatic);
+    };
+  }, []);
 
   const toggleDarkMode = () => {
     setIsDarkMode((prev) => !prev);
@@ -224,24 +408,26 @@ export default function App() {
         onOpenChat={() => setIsChatOpen(true)}
       />
 
-      <main className="flex-grow z-10 pt-20">
-        {activeSection === 'home' && <Hero onNavigate={handleSectionClick} isOwner={isOwner} />}
-        {activeSection !== 'home' && (
-          <Suspense
-            fallback={
-              <div className="min-h-[50vh] flex items-center justify-center text-xs font-semibold text-on-surface-variant">
-                Loading section…
-              </div>
-            }
-          >
-            {activeSection === 'about' && <About isOwner={isOwner} />}
-            {activeSection === 'projects' && <Projects isOwner={isOwner} />}
-            {activeSection === 'experience' && <Experience isOwner={isOwner} />}
-            {activeSection === 'resume' && <Resume isOwner={isOwner} />}
-            {activeSection === 'certificates' && <Certificates isOwner={isOwner} />}
-            {activeSection === 'contact' && <Contact isOwner={isOwner} />}
-          </Suspense>
-        )}
+      <main ref={mainRef} className="flex-grow z-10 pt-20">
+        <Hero onNavigate={handleSectionClick} isOwner={isOwner} />
+        <Suspense fallback={<div id="about" className="min-h-[320px] scroll-mt-20" aria-busy="true" />}>
+          <About isOwner={isOwner} />
+        </Suspense>
+        <Suspense fallback={<div id="projects" className="min-h-[320px] scroll-mt-20" aria-busy="true" />}>
+          <Projects isOwner={isOwner} />
+        </Suspense>
+        <Suspense fallback={<div id="experience" className="min-h-[320px] scroll-mt-20" aria-busy="true" />}>
+          <Experience isOwner={isOwner} />
+        </Suspense>
+        <Suspense fallback={<div id="resume" className="min-h-[320px] scroll-mt-20" aria-busy="true" />}>
+          <Resume isOwner={isOwner} />
+        </Suspense>
+        <Suspense fallback={<div id="certificates" className="min-h-[320px] scroll-mt-20" aria-busy="true" />}>
+          <Certificates isOwner={isOwner} />
+        </Suspense>
+        <Suspense fallback={<div id="contact" className="min-h-[320px] scroll-mt-20" aria-busy="true" />}>
+          <Contact isOwner={isOwner} />
+        </Suspense>
       </main>
 
       {/* Floating AI Toggle Button */}

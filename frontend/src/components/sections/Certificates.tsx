@@ -242,7 +242,7 @@ export default function Certificates({ isOwner = false }: CertificatesProps) {
   return (
     <section 
       id="certificates" 
-      className="py-24 bg-surface-container-low border-y border-outline-variant/10 scroll-mt-12 text-left"
+      className="py-24 bg-surface-container-low border-y border-outline-variant/10 scroll-mt-20 text-left"
     >
       <div className="max-w-7xl mx-auto px-4 md:px-16">
         <div className="grid md:grid-cols-12 gap-12 mb-12">
@@ -254,9 +254,9 @@ export default function Certificates({ isOwner = false }: CertificatesProps) {
             transition={{ duration: 0.6 }}
             className="md:col-span-4 flex flex-col items-start"
           >
-            <h1 className="font-headline text-3xl font-bold text-on-surface mb-3 tracking-tight">
+            <h2 className="font-headline text-3xl font-bold text-on-surface mb-3 tracking-tight">
               Verified Accreditations
-            </h1>
+            </h2>
             <div className="w-12 h-1 bg-primary rounded-full mb-4" />
             <p className="text-on-surface-variant font-medium text-sm leading-relaxed mb-6">
               Official virtual internship credentials, professional programmatic accreditations, and academic honors vetted through real verification pipelines.
@@ -391,9 +391,9 @@ export default function Certificates({ isOwner = false }: CertificatesProps) {
                       </span>
                     </div>
 
-                    <h2 className="font-headline text-sm font-bold text-on-surface leading-snug group-hover:text-primary transition-colors mb-1.5">
+                    <h3 className="font-headline text-sm font-bold text-on-surface leading-snug group-hover:text-primary transition-colors mb-1.5">
                       {cert.title}
-                    </h2>
+                    </h3>
                   </div>
 
                   <div className="border-t border-outline-variant/5 pt-3 mt-3 flex items-center justify-between">

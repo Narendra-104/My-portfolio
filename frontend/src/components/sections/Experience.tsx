@@ -85,7 +85,7 @@ export default function Experience({ isOwner = false }: ExperienceProps) {
   };
 
  return (
-    <section id="experience" className="py-24 bg-surface-container-low scroll-mt-12 text-left">
+    <section id="experience" className="py-24 bg-surface-container-low scroll-mt-20 text-left">
       <div className="max-w-7xl mx-auto px-4 md:px-16">
         {/* Title & Buttons Section */}
         <div className="mb-16 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
@@ -93,9 +93,9 @@ export default function Experience({ isOwner = false }: ExperienceProps) {
             <span className="text-secondary font-headline text-xs font-bold uppercase tracking-widest mb-3 block">
               Vocational History
             </span>
-            <h1 className="font-headline text-3xl font-bold text-on-surface">
+            <h2 className="font-headline text-3xl font-bold text-on-surface">
               Relevant Experience
-            </h1>
+            </h2>
             <div className="w-12 h-1 bg-secondary rounded-full mt-4" />
           </div>
 
@@ -149,7 +149,7 @@ export default function Experience({ isOwner = false }: ExperienceProps) {
                   <div className="w-full md:w-1/2 pl-12 md:pl-0 md:px-8">
                     <div className="bg-surface-container-lowest border border-outline-variant/20 rounded-2xl p-6 md:p-8 shadow-sm hover:shadow-xl transition-all duration-300 hover:border-secondary/20 hover:scale-[1.01]">
                       <span className="font-sans text-[10px] font-extrabold text-secondary uppercase tracking-widest block">{exp.company}</span>
-                      <h2 className="font-headline text-lg font-bold text-on-surface">{exp.role}</h2>
+                      <h3 className="font-headline text-lg font-bold text-on-surface">{exp.role}</h3>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-on-surface-variant mt-1">
                         <span className="flex items-center gap-1"><Calendar size={13} className="text-secondary/70" />{exp.period}</span>
                         <span className="flex items-center gap-1"><MapPin size={13} className="text-secondary/70" />{exp.location}</span>
