@@ -1,13 +1,11 @@
 import express from 'express';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
-const router = express.Router();
-
 const DEFAULT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3-flash-preview'];
 const GEMINI_TIMEOUT_MS = 20000;
 const MAX_RETRIES_PER_MODEL = 1;
 
-function getConfiguredModels() {
+export function getConfiguredModels() {
   const raw = process.env.GEMINI_MODELS;
   if (!raw || typeof raw !== 'string') return DEFAULT_MODELS;
   const parsed = raw
@@ -17,7 +15,7 @@ function getConfiguredModels() {
   return parsed.length > 0 ? parsed : DEFAULT_MODELS;
 }
 
-function detectLanguageForFallback(text) {
+export function detectLanguageForFallback(text) {
   if (!text) return 'en';
   const lower = text.toLowerCase();
   if (lower.includes('marathi') || lower.includes('मराठी')) return 'mr';
@@ -30,7 +28,7 @@ function detectLanguageForFallback(text) {
   return 'en';
 }
 
-function getLocalizedErrorReply(lang, category) {
+export function getLocalizedErrorReply(lang, category) {
   const messages = {
     quota: {
       mr: 'क्षमस्व, सध्या AI सेवा मर्यादा पूर्ण झाली आहे. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.',
@@ -71,22 +69,22 @@ function extractRetryDelaySeconds(err) {
   return null;
 }
 
-function classifyGeminiError(err) {
+export function classifyGeminiError(err) {
   const msg = String(err?.message || '');
   const lower = msg.toLowerCase();
   const status = err?.status || err?.statusCode || null;
 
   if (err?.name === 'TimeoutError' || lower.includes('timed out') || lower.includes('timeout')) {
-    return { category: 'timeout', httpStatus: 504, retryable: true, retryAfterSeconds: 2 };
+    return { category: 'timeout', httpStatus: 504, retryable: true, tryNextModel: true, retryAfterSeconds: 2 };
   }
 
   if (status === 429 || lower.includes('429') || lower.includes('quota exceeded') || lower.includes('resource_exhausted')) {
     const retryAfterSeconds = extractRetryDelaySeconds(err);
-    // Only retry inline if provider asks for <= 4s; otherwise return 429 cleanly so client triggers local fallback immediately
     return {
       category: 'quota',
       httpStatus: 429,
       retryable: retryAfterSeconds !== null && retryAfterSeconds <= 4,
+      tryNextModel: false,
       retryAfterSeconds,
     };
   }
@@ -99,7 +97,7 @@ function classifyGeminiError(err) {
     lower.includes('api key') ||
     lower.includes('permission_denied')
   ) {
-    return { category: 'auth', httpStatus: 403, retryable: false, retryAfterSeconds: null };
+    return { category: 'auth', httpStatus: 403, retryable: false, tryNextModel: false, retryAfterSeconds: null };
   }
 
   if (status === 404 || lower.includes('404') || lower.includes('not found') || lower.includes('not supported for generatecontent')) {
@@ -121,13 +119,13 @@ function classifyGeminiError(err) {
     lower.includes('econnreset') ||
     lower.includes('fetch failed')
   ) {
-    return { category: 'provider_unavailable', httpStatus: 503, retryable: true, retryAfterSeconds: 2 };
+    return { category: 'provider_unavailable', httpStatus: 503, retryable: true, tryNextModel: true, retryAfterSeconds: 2 };
   }
 
-  return { category: 'generic', httpStatus: 502, retryable: false, retryAfterSeconds: null };
+  return { category: 'generic', httpStatus: 502, retryable: false, tryNextModel: false, retryAfterSeconds: null };
 }
 
-function sleep(ms) {
+function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -144,7 +142,6 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timerId));
 }
 
-// 🎯 ACCURATE & FULLY UPDATED PORTFOLIO KNOWLEDGE BASE
 const SYSTEM_INSTRUCTION = `
 You are the official AI Assistant for Narendra Gond's personal portfolio website.
 
@@ -204,10 +201,10 @@ c) Placement Portal System:
 - Status: Open to Full-Stack Engineering, AI Integration, and Software Development roles.
 `;
 
-function formatHistoryForGemini(rawHistory) {
+export function formatHistoryForGemini(rawHistory) {
   if (!Array.isArray(rawHistory) || rawHistory.length === 0) return [];
 
-  return rawHistory
+  const cleaned = rawHistory
     .slice(-12)
     .map((item) => {
       const role =
@@ -221,11 +218,22 @@ function formatHistoryForGemini(rawHistory) {
       return { role, parts: [{ text: text.slice(0, 2000) }] };
     })
     .filter(Boolean);
+
+  // Gemini startChat requires history to begin with a 'user' message
+  while (cleaned.length > 0 && cleaned[0].role !== 'user') {
+    cleaned.shift();
+  }
+  return cleaned;
 }
 
-async function generateWithFallback(genAI, userQuery, rawHistory, liveContext) {
+export async function generateWithFallback(
+  genAI,
+  userQuery,
+  rawHistory,
+  liveContext,
+  { models = getConfiguredModels(), timeoutMs = GEMINI_TIMEOUT_MS, sleepFn = defaultSleep } = {}
+) {
   const cleanHistory = formatHistoryForGemini(rawHistory);
-  const models = getConfiguredModels();
   let lastError = null;
   let lastClassified = null;
 
@@ -247,7 +255,7 @@ async function generateWithFallback(genAI, userQuery, rawHistory, liveContext) {
             ? model.startChat({ history: cleanHistory }).sendMessage(userQuery)
             : model.generateContent(userQuery);
 
-        const result = await withTimeout(requestPromise, GEMINI_TIMEOUT_MS);
+        const result = await withTimeout(requestPromise, timeoutMs);
         const text = result?.response?.text?.();
         if (!text) {
           throw new Error('Empty response from Gemini');
@@ -262,18 +270,15 @@ async function generateWithFallback(genAI, userQuery, rawHistory, liveContext) {
           `[Gemini] model="${modelName}" attempt=${attempt + 1} category=${classified.category} status=${classified.httpStatus}`
         );
 
-        // Non-retryable errors for the whole request (400 bad request, 401/403 auth) should stop immediately
         if (!classified.retryable && !classified.tryNextModel) {
           err.classified = classified;
           throw err;
         }
 
-        // Model unavailable/not found -> move immediately to next configured fallback model
-        if (classified.tryNextModel) {
+        if (!classified.retryable && classified.tryNextModel) {
           break;
         }
 
-        // If quota exceeded with long wait (shared across models), fail fast to trigger local fallback
         if (classified.category === 'quota' && !classified.retryable) {
           break;
         }
@@ -282,8 +287,8 @@ async function generateWithFallback(genAI, userQuery, rawHistory, liveContext) {
           const baseDelay = classified.retryAfterSeconds
             ? Math.min(classified.retryAfterSeconds * 1000, 4000)
             : 400 * Math.pow(2, attempt);
-          const jitter = Math.floor(Math.random() * 200);
-          await sleep(baseDelay + jitter);
+          const jitter = Math.floor(Math.random() * 150);
+          await sleepFn(baseDelay + jitter);
         }
       }
     }
@@ -294,66 +299,80 @@ async function generateWithFallback(genAI, userQuery, rawHistory, liveContext) {
   throw finalErr;
 }
 
-router.post('/chat', async (req, res) => {
-  const { message, prompt, text, input, history, chatHistory, context } = req.body || {};
-  const rawQuery = message ?? prompt ?? text ?? input;
-  const userQuery = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+export default function createChatRouter({
+  createClient = (apiKey) => new GoogleGenerativeAI(apiKey),
+  getApiKey = () => process.env.GEMINI_API_KEY,
+  models,
+  timeoutMs = GEMINI_TIMEOUT_MS,
+  sleepFn = defaultSleep,
+} = {}) {
+  const router = express.Router();
 
-  if (!userQuery) {
-    return res.status(400).json({ error: 'A non-empty message string is required.' });
-  }
-  if (userQuery.length > 2000) {
-    return res.status(400).json({ error: 'Message exceeds maximum allowed length (2000 characters).' });
-  }
+  router.post('/chat', async (req, res) => {
+    const { message, prompt, text, input, history, chatHistory, context } = req.body || {};
+    const rawQuery = message ?? prompt ?? text ?? input;
+    const userQuery = typeof rawQuery === 'string' ? rawQuery.trim() : '';
 
-  const lang = detectLanguageForFallback(userQuery);
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    const replyMsg = getLocalizedErrorReply(lang, 'auth');
-    return res.status(503).json({
-      error: 'AI provider is not configured on the server.',
-      errorCode: 'GEMINI_NOT_CONFIGURED',
-      reply: replyMsg,
-      response: replyMsg,
-      message: replyMsg,
-    });
-  }
-
-  try {
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const replyText = await generateWithFallback(genAI, userQuery, history || chatHistory, context);
-
-    return res.json({
-      reply: replyText,
-      response: replyText,
-      message: replyText,
-      source: 'gemini',
-    });
-  } catch (error) {
-    const classified = error?.classified || classifyGeminiError(error);
-    const replyMsg = getLocalizedErrorReply(lang, classified.category);
-
-    if (classified.retryAfterSeconds) {
-      res.setHeader('Retry-After', String(classified.retryAfterSeconds));
+    if (!userQuery) {
+      return res.status(400).json({ error: 'A non-empty message string is required.' });
+    }
+    if (userQuery.length > 2000) {
+      return res.status(400).json({ error: 'Message exceeds maximum allowed length (2000 characters).' });
     }
 
-    return res.status(classified.httpStatus).json({
-      error:
-        classified.category === 'quota'
-          ? 'API rate limit reached.'
-          : classified.category === 'auth'
-            ? 'AI provider authorization failed.'
-            : classified.category === 'timeout'
-              ? 'AI provider timed out.'
-              : 'Failed to process AI request.',
-      errorCode: classified.category.toUpperCase(),
-      retryAfterSeconds: classified.retryAfterSeconds,
-      reply: replyMsg,
-      response: replyMsg,
-      message: replyMsg,
-    });
-  }
-});
+    const lang = detectLanguageForFallback(userQuery);
+    const apiKey = getApiKey();
 
-export default router;
+    if (!apiKey) {
+      const replyMsg = getLocalizedErrorReply(lang, 'auth');
+      return res.status(503).json({
+        error: 'AI provider is not configured on the server.',
+        errorCode: 'GEMINI_NOT_CONFIGURED',
+        reply: replyMsg,
+        response: replyMsg,
+        message: replyMsg,
+      });
+    }
+
+    try {
+      const genAI = createClient(apiKey);
+      const replyText = await generateWithFallback(genAI, userQuery, history || chatHistory, context, {
+        models: models || getConfiguredModels(),
+        timeoutMs,
+        sleepFn,
+      });
+
+      return res.json({
+        reply: replyText,
+        response: replyText,
+        message: replyText,
+        source: 'gemini',
+      });
+    } catch (error) {
+      const classified = error?.classified || classifyGeminiError(error);
+      const replyMsg = getLocalizedErrorReply(lang, classified.category);
+
+      if (classified.retryAfterSeconds) {
+        res.setHeader('Retry-After', String(classified.retryAfterSeconds));
+      }
+
+      return res.status(classified.httpStatus).json({
+        error:
+          classified.category === 'quota'
+            ? 'API rate limit reached.'
+            : classified.category === 'auth'
+              ? 'AI provider authorization failed.'
+              : classified.category === 'timeout'
+                ? 'AI provider timed out.'
+                : 'Failed to process AI request.',
+        errorCode: classified.category.toUpperCase(),
+        retryAfterSeconds: classified.retryAfterSeconds,
+        reply: replyMsg,
+        response: replyMsg,
+        message: replyMsg,
+      });
+    }
+  });
+
+  return router;
+}

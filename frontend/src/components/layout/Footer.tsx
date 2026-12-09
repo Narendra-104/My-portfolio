@@ -56,7 +56,7 @@ export default function Footer({
           <p className="font-sans text-[11px] text-on-surface-variant font-medium mt-0.5">
             © {new Date().getFullYear()} Narendra Gond. All rights reserved.
           </p>
-          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-on-surface-variant/70">
+          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-on-surface-variant">
             {isOwner ? (
               <span className="flex items-center gap-1 text-emerald-500 font-bold">
                 <Unlock size={10} /> Active: Narendra Gond (Owner Control Mode)

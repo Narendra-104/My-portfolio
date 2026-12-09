@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -6,6 +5,7 @@
   --font-headline: 'Plus Jakarta Sans', sans-serif;
   
   --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
   --color-secondary: var(--secondary);
   --color-background: var(--background);
   --color-on-background: var(--on-background);
@@ -20,6 +20,7 @@
 
 :root {
   --primary: #004ac6;
+  --on-primary: #ffffff;
   --secondary: #4b41e1;
   --background: #f7f9fb;
   --on-background: #191c1e;
@@ -34,6 +35,7 @@
 
 html.dark {
   --primary: #6398ff;
+  --on-primary: #0b1220;
   --secondary: #a29eff;
   --background: #0f1115;
   --on-background: #e2e6ea;

@@ -129,7 +129,7 @@ export default function Navbar({
           <button
             id="desktop-ai-chat-btn"
             onClick={onOpenChat}
-            className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-primary text-white hover:opacity-95 active:scale-95 transition-all shadow-sm cursor-pointer"
+            className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-primary text-on-primary hover:opacity-95 active:scale-95 transition-all shadow-sm cursor-pointer"
             title="Ask my AI Assistant a question"
           >
             <Sparkles size={12} className="animate-pulse" />

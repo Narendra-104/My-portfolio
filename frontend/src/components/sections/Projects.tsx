@@ -323,9 +323,9 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
             transition={{ duration: 0.6 }}
             className="md:col-span-4 flex flex-col items-start text-left"
           >
-            <h2 className="font-headline text-3xl font-bold text-on-surface mb-3 tracking-tight">
+            <h1 className="font-headline text-3xl font-bold text-on-surface mb-3 tracking-tight">
               Projects Case Studies
-            </h2>
+            </h1>
             <div className="w-12 h-1 bg-primary rounded-full mb-4" />
             <p className="text-on-surface-variant font-medium text-sm leading-relaxed mb-6">
               A collection of structural logic, algorithm design implementations, and cloud utilities built during active sprints and internships.
@@ -391,14 +391,14 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant/40" size={16} />
                 <input
                   type="text"
-                  placeholder="Search technical stacks, titles, tags..."
+                  aria-label="Search projects by title, stack, or tag" placeholder="Search technical stacks, titles, tags..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 text-xs bg-surface-container-low text-on-surface border border-outline-variant/30 rounded-xl focus:outline-none focus:border-primary transition-colors"
                 />
               </div>
 
-              <span className="text-[10px] font-mono text-on-surface-variant/60 flex items-center gap-1.5 self-center">
+              <span className="text-[10px] font-mono text-on-surface-variant flex items-center gap-1.5 self-center">
                 <Filter size={10} />
                 Showing {filteredProjects.length} of {projects.length} entries
               </span>
@@ -450,7 +450,7 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
                   {/* Full uncropped project photo */}
                   <img 
                     src={project.image} 
-                    alt={project.title}
+                    alt={`${project.title} — ${project.category} project showcase`} loading="lazy" decoding="async"
                     referrerPolicy="no-referrer"
                     className="relative max-h-full max-w-full w-auto h-auto object-contain transition-transform duration-500 group-hover:scale-105 drop-shadow-md rounded-lg z-10"
                   />
@@ -482,9 +482,9 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
 
                 <div className="p-6 flex-grow flex flex-col justify-between">
                   <div>
-                    <h3 className="font-headline text-lg font-bold text-on-surface mb-2 group-hover:text-primary transition-colors leading-snug">
+                    <h2 className="font-headline text-lg font-bold text-on-surface mb-2 group-hover:text-primary transition-colors leading-snug">
                       {project.title}
-                    </h3>
+                    </h2>
                     <p className="text-xs text-on-surface-variant leading-relaxed line-clamp-2 mb-4 font-normal">
                       {project.description}
                     </p>
@@ -495,7 +495,7 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
                     <div className="grid grid-cols-3 gap-2 py-3 border-t border-b border-outline-variant/10 my-3 bg-surface-container-lowest/50 px-3 rounded-xl border border-outline-variant/5">
                       {project.metrics.slice(0, 3).map((metric: any, mIdx: number) => ( // 👈 Fixed metric & mIdx types
                         <div key={mIdx} className="flex flex-col items-start">
-                          <span className="text-[10px] font-mono text-on-surface-variant/55 uppercase font-semibold">
+                          <span className="text-[10px] font-mono text-on-surface-variant uppercase font-semibold">
                             {metric.label}
                           </span>
                           <span className="text-xs font-bold text-primary mt-0.5 font-mono">
@@ -512,13 +512,13 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
                       {project.tags.slice(0, 4).map((tag: string, tIdx: number) => ( // 👈 Fixed tag & tIdx types
                         <span 
                           key={tIdx} 
-                          className="px-2 py-0.5 bg-surface-container text-on-surface-variant/80 font-mono text-[9px] font-semibold border border-outline-variant/5 rounded-md"
+                          className="px-2 py-0.5 bg-surface-container text-on-surface-variant font-mono text-[9px] font-semibold border border-outline-variant/5 rounded-md"
                         >
                           {tag}
                         </span>
                       ))}
                       {project.tags.length > 4 && (
-                        <span className="px-1.5 py-0.5 bg-surface-container text-on-surface-variant/60 font-mono text-[9px] rounded-md">
+                        <span className="px-1.5 py-0.5 bg-surface-container text-on-surface-variant font-mono text-[9px] rounded-md">
                           +{project.tags.length - 4} more
                         </span>
                       )}
@@ -535,7 +535,7 @@ export default function Projects({ isOwner = false }: ProjectsProps) {
                             target="_blank" 
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors cursor-pointer"
+                            aria-label={`View ${project.title} on GitHub`} className="p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors cursor-pointer"
                           >
                             <Github size={14} />
                           </a>

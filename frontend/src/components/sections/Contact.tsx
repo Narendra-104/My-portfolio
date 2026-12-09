@@ -1,8 +1,12 @@
 import { useState, useEffect, FormEvent } from 'react';
 import { insertContactMessage } from '../../lib/db';
+import { isSupabaseConfigured } from '../../lib/supabase';
+import { getApiUrl } from '../../lib/api';
 import { motion, AnimatePresence } from 'motion/react';
-import { Mail, MapPin, Send, Github, Linkedin, MessageSquare, Trash2, CheckCircle, Compass, RotateCcw, Edit2, Check, X, ExternalLink } from 'lucide-react';
+import { Mail, MapPin, Send, Github, Linkedin, MessageSquare, Trash2, CheckCircle, AlertCircle, Compass, RotateCcw, Edit2, Check, X, ExternalLink } from 'lucide-react';
 import { ContactMessage } from '../../types';
+
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 interface ContactProps {
   isOwner?: boolean;
@@ -13,7 +17,9 @@ export default function Contact({ isOwner = false }: ContactProps) {
   const [email, setEmail] = useState('');
   const [inquiryType, setInquiryType] = useState('General Opportunity');
   const [message, setMessage] = useState('');
-  const [status, setStatus] = useState<'idle' | 'sending' | 'success'>('idle');
+  const [website, setWebsite] = useState(''); // Honeypot field for spam protection
+  const [status, setStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle');
+  const [formError, setFormError] = useState<string | null>(null);
   const [submissions, setSubmissions] = useState<ContactMessage[]>([]);
 
   // Profile Links & Handles
@@ -183,71 +189,145 @@ export default function Contact({ isOwner = false }: ContactProps) {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setFormError(null);
+
+    if (website.trim().length > 0) {
+      setStatus('error');
+      setFormError('Submission rejected by spam filter.');
+      return;
+    }
+
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+    const trimmedRecipient = recipientEmail.trim();
+    const trimmedMessage = message.trim();
+
     if (commsMode === 'incoming') {
-      if (!name || !email || !message) {
-        alert('Please fill out all fields before transmitting your message!');
+      if (trimmedName.length < 2) {
+        setStatus('error');
+        setFormError('Please enter your full name (at least 2 characters).');
+        return;
+      }
+      if (!EMAIL_REGEX.test(trimmedEmail)) {
+        setStatus('error');
+        setFormError('Please enter a valid email address.');
+        return;
+      }
+      if (trimmedMessage.length < 10) {
+        setStatus('error');
+        setFormError('Please enter a message of at least 10 characters.');
         return;
       }
     } else {
-      if (!recipientEmail || !message) {
-        alert('Please specify the recipient email and a message before dispatching!');
+      if (!EMAIL_REGEX.test(trimmedRecipient)) {
+        setStatus('error');
+        setFormError('Please specify a valid recipient email address.');
+        return;
+      }
+      if (trimmedMessage.length < 5) {
+        setStatus('error');
+        setFormError('Please enter a message before dispatching.');
         return;
       }
     }
 
     setStatus('sending');
 
-    // Simulate delay then process
-    setTimeout(async () => {
+    try {
       if (commsMode === 'incoming') {
+        // Optional backend validation when API server is reachable
+        let backendValidationOk = false;
+        try {
+          const apiRes = await fetch(getApiUrl('/api/contact'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: trimmedName,
+              email: trimmedEmail,
+              inquiryType,
+              message: trimmedMessage,
+              website,
+            }),
+          });
+          if (apiRes.status === 400 || apiRes.status === 429) {
+            const errData = await apiRes.json().catch(() => ({}));
+            setStatus('error');
+            setFormError(errData.error || 'Please check your message details and try again.');
+            return;
+          }
+          if (apiRes.ok) {
+            backendValidationOk = true;
+          }
+        } catch {
+          // Backend unreachable in pure static deploy; continue to Supabase persistence
+        }
+
+        // Persist to Supabase when configured
+        const savedToDb = isSupabaseConfigured
+          ? await insertContactMessage({
+              name: trimmedName,
+              email: trimmedEmail,
+              inquiry_type: inquiryType,
+              message: trimmedMessage,
+            })
+          : false;
+
+        if (!savedToDb && !backendValidationOk) {
+          setStatus('error');
+          setFormError(
+            'Unable to save message to the server right now. Please email narendragond014@gmail.com directly.'
+          );
+          return;
+        }
+
+        if (isSupabaseConfigured && !savedToDb) {
+          setStatus('error');
+          setFormError(
+            'Could not persist your inquiry to the database. Please try again or email narendragond014@gmail.com.'
+          );
+          return;
+        }
+
         const newMsg: ContactMessage = {
           id: 'msg-' + Date.now(),
-          name,
-          email,
+          name: trimmedName,
+          email: trimmedEmail,
           inquiryType,
-          message,
+          message: trimmedMessage,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
 
-        // Save locally
         const updated = [newMsg, ...submissions];
         setSubmissions(updated);
         localStorage.setItem('alex_portfolio_submissions', JSON.stringify(updated));
 
-        // Insert into Supabase
-        await insertContactMessage({
-          name,
-          email,
-          inquiry_type: inquiryType,
-          message
-        });
-
-        const mailtoSubject = encodeURIComponent(`Portfolio Inquiry: ${inquiryType} from ${name}`);
+        const mailtoSubject = encodeURIComponent(`Portfolio Inquiry: ${inquiryType} from ${trimmedName}`);
         const mailtoBody = encodeURIComponent(
           `Greetings Narendra,\n\nI contacted you via your portfolio website with the following inquiry details:\n\n` +
-          `• Sender Name: ${name}\n` +
-          `• Sender Email: ${email}\n` +
+          `• Sender Name: ${trimmedName}\n` +
+          `• Sender Email: ${trimmedEmail}\n` +
           `• Category: ${inquiryType}\n\n` +
-          `Message Body:\n=========================================\n${message}\n=========================================\n\n` +
-          `---\nTransmitted & logged in your Supabase backend.`
+          `Message Body:\n=========================================\n${trimmedMessage}\n=========================================\n\n` +
+          `---\nTransmitted & logged in your portfolio backend.`
         );
         window.location.href = `mailto:narendragond014@gmail.com?subject=${mailtoSubject}&body=${mailtoBody}`;
       } else {
         const newMsg: ContactMessage = {
           id: 'msg-' + Date.now(),
           name: 'Narendra Gond (Direct Outgoing)',
-          email: recipientEmail,
-          inquiryType: customSubject || 'Direct Message from Narendra',
-          message,
+          email: trimmedRecipient,
+          inquiryType: customSubject.trim() || 'Direct Message from Narendra',
+          message: trimmedMessage,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
         const updated = [newMsg, ...submissions];
         setSubmissions(updated);
         localStorage.setItem('alex_portfolio_submissions', JSON.stringify(updated));
-        const mailtoSubject = encodeURIComponent(customSubject || `Message from Narendra Gond`);
-        const mailtoBody = encodeURIComponent(message);
-        window.location.href = `mailto:${recipientEmail}?subject=${mailtoSubject}&body=${mailtoBody}`;
+        const mailtoSubject = encodeURIComponent(customSubject.trim() || 'Message from Narendra Gond');
+        const mailtoBody = encodeURIComponent(trimmedMessage);
+        window.location.href = `mailto:${trimmedRecipient}?subject=${mailtoSubject}&body=${mailtoBody}`;
       }
+
       setStatus('success');
       setName('');
       setEmail('');
@@ -257,7 +337,10 @@ export default function Contact({ isOwner = false }: ContactProps) {
       setTimeout(() => {
         setStatus('idle');
       }, 3000);
-    }, 1200);
+    } catch {
+      setStatus('error');
+      setFormError('Unexpected error submitting form. Please email narendragond014@gmail.com directly.');
+    }
   };
 
   const handleClearMessage = (id: string) => {
@@ -278,9 +361,9 @@ export default function Contact({ isOwner = false }: ContactProps) {
               <span className="text-primary font-headline text-xs font-bold uppercase tracking-widest mb-3 block">
                 Connectivity
               </span>
-              <h2 className="font-headline text-3xl font-bold text-on-surface">
+              <h1 className="font-headline text-3xl font-bold text-on-surface">
                 Start a Conversation
-              </h2>
+              </h1>
             </div>
 
             {/* Address rows info */}
@@ -355,7 +438,7 @@ export default function Contact({ isOwner = false }: ContactProps) {
             {/* Profiles & Ecosystem Section */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <p className="font-headline text-[10px] font-bold text-on-surface-variant/70 uppercase tracking-wider">
+                <p className="font-headline text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
                   Profile Handles
                 </p>
                 <span className={`text-[9px] font-semibold px-2 py-0.5 rounded-full ${isOwner ? 'bg-primary/10 text-primary' : 'bg-surface-container-high text-on-surface-variant'}`}>
@@ -574,7 +657,20 @@ export default function Contact({ isOwner = false }: ContactProps) {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+              {/* Honeypot anti-spam field */}
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor="contact-website">Website</label>
+                <input
+                  id="contact-website"
+                  name="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                />
+              </div>
               <AnimatePresence mode="wait">
                 {commsMode === 'incoming' ? (
                   <motion.div
@@ -696,12 +792,22 @@ export default function Contact({ isOwner = false }: ContactProps) {
                 />
               </div>
 
+              {formError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-semibold flex items-start gap-2"
+                >
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={status === 'sending'}
                 className="w-full bg-primary text-white font-headline text-xs font-bold py-4 rounded-xl hover:opacity-95 active:scale-[0.99] transition-all hover:shadow-lg hover:shadow-primary/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 text-center"
               >
-                {status === 'idle' && (
+                {(status === 'idle' || status === 'error') && (
                   <>
                     {commsMode === 'incoming' ? 'Transmit Message' : 'Dispatch Outgoing Mail'}
                     <Send size={13} />

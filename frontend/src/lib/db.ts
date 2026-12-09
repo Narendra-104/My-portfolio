@@ -37,13 +37,10 @@ export interface VisitorLogRow {
 
 function dbError(fn: string, err: any) {
   const msg = err?.message || String(err);
-  console.error(`[Supabase][${fn}] ${msg}`);
-  if (msg.includes('relation') && msg.includes('does not exist')) {
-    console.error(
-      `%c⚠️ Supabase table missing! Run the SQL setup script in your Supabase Dashboard → SQL Editor.`,
-      'color: red; font-weight: bold; font-size: 14px;'
-    );
+  if (fn === 'logVisitor' && (msg.includes('schema cache') || msg.includes('does not exist'))) {
+    return;
   }
+  console.warn(`[Supabase][${fn}] ${msg}`);
 }
 
 // ─── 1. CONTACT MESSAGES ─────────────────────────────────────

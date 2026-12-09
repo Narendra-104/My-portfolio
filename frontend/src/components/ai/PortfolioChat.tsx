@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Mic, MicOff, Send, Volume2, VolumeX, Square, Sparkles, AlertCircle, RefreshCw } from 'lucide-react';
+import { Mic, MicOff, Send, Volume2, VolumeX, Square, Sparkles, AlertCircle, RefreshCw, Pause, Play, Loader2 } from 'lucide-react';
 import { fetchProjects, fetchCertificates, fetchPortfolioSetting } from '../../lib/db';
 import { getApiUrl } from '../../lib/api';
 import type { Project, Certificate } from '../../types';
@@ -369,26 +369,6 @@ function generateLocalResponse(query: string, rawLive: LivePortfolioContext, sel
     return `👨‍💻 **${name}** — ${role}\n\n${summary}\n\n📍 Location: **${location}**\n🎯 Career Goal: ${careerObjective}${specTitle ? `\n\n💡 **Specialization (${specTitle}):** ${specBullets}` : ''}`;
   }
 
-  if (has('location', 'where', 'city', 'address', 'pune', 'कुठे', 'कहाँ')) {
-    if (lang === 'mr') {
-      return `📍 ${name} **${location}** मध्ये राहतो. तो नवीन संधींसाठी उत्सुक असून रिमोट आणि हायब्रिड रोलसाठी उपलब्ध आहे.`;
-    }
-    if (lang === 'hi') {
-      return `📍 ${name} **${location}** में स्थित हैं। वे नए अवसरों की तलाश में हैं और रिमोट/हाइब्रिड भूमिकाओं के लिए उपलब्ध हैं।`;
-    }
-    return `📍 ${name} is based in **${location}**. He is actively looking for opportunities and is open to remote/hybrid roles as well.`;
-  }
-
-  if (has('career goal', 'objective', 'aim', 'target', 'focus area', 'लक्ष्य', 'ध्येय')) {
-    if (lang === 'mr') {
-      return `🎯 **करिअरचे ध्येय:**\n${careerObjective}${specTitle ? `\n\n🔭 **मुख्य क्षेत्र (${specTitle}):** ${specBullets}` : ''}`;
-    }
-    if (lang === 'hi') {
-      return `🎯 **करियर का लक्ष्य:**\n${careerObjective}${specTitle ? `\n\n🔭 **मुख्य फोकस (${specTitle}):** ${specBullets}` : ''}`;
-    }
-    return `🎯 **Career Objective:**\n${careerObjective}${specTitle ? `\n\n🔭 **Focus Areas (${specTitle}):** ${specBullets}` : ''}`;
-  }
-
   // ── EDUCATION ──
   if (has(
     'education', 'college', 'university', 'degree', 'jspm', 'branch', 'engineering',
@@ -402,6 +382,16 @@ function generateLocalResponse(query: string, rawLive: LivePortfolioContext, sel
       return `🎓 **शिक्षा (Education):**\n• डिग्री: **${eduDegree}**\n📍 संस्थान/विश्वविद्यालय: **${eduInstitution}**\n📅 अवधि: ${eduPeriod}\n📊 CGPA: **${eduCgpa}**\n📚 विषय/विवरण: ${eduDetails}${eduHonors ? `\n🏅 उपलब्धियां: ${eduHonors}` : ''}`;
     }
     return `🎓 **Education:**\n• Degree: **${eduDegree}**\n📍 Institution: **${eduInstitution}**\n📅 Period: ${eduPeriod}\n📊 CGPA: **${eduCgpa}**\n📚 Details/Subjects: ${eduDetails}${eduHonors ? `\n🏅 Honors/Achievements: ${eduHonors}` : ''}`;
+  }
+
+  if (has('location', 'where', 'city', 'address', 'pune', 'कुठे', 'कहाँ')) {
+    if (lang === 'mr') {
+      return `📍 ${name} **${location}** मध्ये राहतो. तो नवीन संधींसाठी उत्सुक असून रिमोट आणि हायब्रिड रोलसाठी उपलब्ध आहे.`;
+    }
+    if (lang === 'hi') {
+      return `📍 ${name} **${location}** में स्थित हैं। वे नए अवसरों की तलाश में हैं और रिमोट/हाइब्रिड भूमिकाओं के लिए उपलब्ध हैं।`;
+    }
+    return `📍 ${name} is based in **${location}**. He is actively looking for opportunities and is open to remote/hybrid roles as well.`;
   }
 
   // ── CGPA & GRADES ──
@@ -589,6 +579,9 @@ export default function PortfolioChat() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedLang, setSelectedLang] = useState<'mr-IN' | 'hi-IN' | 'en-US'>('en-US');
   const [isLoadingData, setIsLoadingData] = useState(true);
+  const [isSending, setIsSending] = useState(false);
+  const [speechStatus, setSpeechStatus] = useState<'idle' | 'loading' | 'speaking' | 'paused'>('idle');
+  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
 
   const [liveData, setLiveData] = useState<LivePortfolioContext>({
     projects: [],
@@ -752,11 +745,41 @@ export default function PortfolioChat() {
     if (audioRef.current) {
       audioRef.current.onended = null;
       audioRef.current.onerror = null;
+      audioRef.current.onplay = null;
+      audioRef.current.onpause = null;
       audioRef.current.pause();
       audioRef.current.src = '';
       audioRef.current = null;
     }
     revokeCurrentAudioUrl();
+    setSpeechStatus('idle');
+  };
+
+  const togglePauseResumeSpeech = async () => {
+    if (audioRef.current) {
+      if (audioRef.current.paused) {
+        try {
+          await audioRef.current.play();
+          setSpeechStatus('speaking');
+        } catch {
+          setTtsNotice('Unable to resume audio playback.');
+        }
+      } else {
+        audioRef.current.pause();
+        setSpeechStatus('paused');
+      }
+      return;
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+        setSpeechStatus('speaking');
+      } else if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.pause();
+        setSpeechStatus('paused');
+      }
+    }
   };
 
   useEffect(() => {
@@ -798,6 +821,8 @@ export default function PortfolioChat() {
   const playBackendTts = async (cleanText: string, langCode: 'mr' | 'hi' | 'en', generation: number) => {
     const controller = new AbortController();
     ttsAbortRef.current = controller;
+    setSpeechStatus('loading');
+    setTtsNotice(null);
 
     try {
       const res = await fetch(getApiUrl('/api/tts'), {
@@ -808,11 +833,16 @@ export default function PortfolioChat() {
       });
 
       if (!res.ok) {
+        if (generation === speechGenerationRef.current) {
+          setSpeechStatus('idle');
+          setTtsNotice('Voice audio is temporarily unavailable.');
+        }
         return;
       }
 
       const blob = await res.blob();
       if (!blob || blob.size === 0 || generation !== speechGenerationRef.current) {
+        if (generation === speechGenerationRef.current) setSpeechStatus('idle');
         return;
       }
 
@@ -830,15 +860,32 @@ export default function PortfolioChat() {
         if (audioUrlRef.current === objectUrl) {
           revokeCurrentAudioUrl();
         }
+        if (generation === speechGenerationRef.current) {
+          setSpeechStatus('idle');
+        }
       };
 
+      audio.onplay = () => {
+        if (generation === speechGenerationRef.current) setSpeechStatus('speaking');
+      };
+      audio.onpause = () => {
+        if (generation === speechGenerationRef.current && !audio.ended) setSpeechStatus('paused');
+      };
       audio.onended = cleanup;
-      audio.onerror = cleanup;
+      audio.onerror = () => {
+        cleanup();
+        setTtsNotice('Audio playback error. Use Listen on any reply to retry.');
+      };
 
       await audio.play();
-    } catch {
-      // Gracefully ignore abort, network, or autoplay errors without crashing UI
+    } catch (err: any) {
       revokeCurrentAudioUrl();
+      if (generation === speechGenerationRef.current) {
+        setSpeechStatus('idle');
+        if (err?.name !== 'AbortError') {
+          setTtsNotice('Tap Listen on a reply if browser autoplay blocked audio.');
+        }
+      }
     } finally {
       if (ttsAbortRef.current === controller) {
         ttsAbortRef.current = null;
@@ -846,9 +893,10 @@ export default function PortfolioChat() {
     }
   };
 
-  const speakResponse = (text: string, activeLangCode?: string) => {
-    if (isMuted) return;
+  const speakResponse = (text: string, activeLangCode?: string, forceSpeak: boolean = false) => {
+    if (isMuted && !forceSpeak) return;
     stopSpeaking();
+    setTtsNotice(null);
     const generation = speechGenerationRef.current;
 
     const clean = text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_#`•📌💻💼🎓👋📫🚀🏆☁️🧮👁️🔄✅ℹ️⚠️🤔😊🐍🎨⚙️💡🎯🌱📊📬📧🔗🏢]/g, '').trim();
@@ -909,6 +957,18 @@ export default function PortfolioChat() {
       utterance.voice = matchedVoice;
       utterance.rate = 0.92;
       utterance.pitch = 1.0;
+      utterance.onstart = () => {
+        if (generation === speechGenerationRef.current) setSpeechStatus('speaking');
+      };
+      utterance.onend = () => {
+        if (generation === speechGenerationRef.current) setSpeechStatus('idle');
+      };
+      utterance.onpause = () => {
+        if (generation === speechGenerationRef.current) setSpeechStatus('paused');
+      };
+      utterance.onresume = () => {
+        if (generation === speechGenerationRef.current) setSpeechStatus('speaking');
+      };
       utterance.onerror = () => {
         if (generation === speechGenerationRef.current) {
           void playBackendTts(clean, langCode, generation);
@@ -920,6 +980,7 @@ export default function PortfolioChat() {
         if (window.speechSynthesis.paused) {
           window.speechSynthesis.resume();
         }
+        setSpeechStatus('speaking');
         window.speechSynthesis.speak(utterance);
       }, 50);
       return;
@@ -932,7 +993,7 @@ export default function PortfolioChat() {
   const toggleListening = () => {
     stopSpeaking();
     if (!isSpeechSupported || !recognitionRef.current) {
-      alert('Voice input is not supported in this browser.');
+      setMicError('Voice input is not supported in this browser. Please type your question.');
       return;
     }
     setMicError(null);
@@ -944,20 +1005,38 @@ export default function PortfolioChat() {
       try {
         recognitionRef.current.abort();
         recognitionRef.current.lang = selectedLang;
-        setTimeout(() => { recognitionRef.current.start(); setIsListening(true); }, 50);
-      } catch { setIsListening(false); }
+        setTimeout(() => {
+          try {
+            recognitionRef.current.start();
+            setIsListening(true);
+          } catch {
+            setIsListening(false);
+            setMicError('Unable to access microphone. Check browser permissions.');
+          }
+        }, 50);
+      } catch {
+        setIsListening(false);
+        setMicError('Unable to start microphone.');
+      }
     }
   };
 
   const handleSend = async (textToSend: string) => {
-    if (!textToSend.trim()) return;
+    if (!textToSend.trim() || isSending) return;
     stopSpeaking();
     if (isListening && recognitionRef.current) { recognitionRef.current.stop(); setIsListening(false); }
 
     const userMsg: Message = { id: Math.random().toString(), sender: 'user', text: textToSend, timestamp: new Date() };
+    const recentHistory = messages
+      .filter((m) => m.id !== 'init')
+      .slice(-8)
+      .map((m) => ({ sender: m.sender, text: m.text }));
+
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setMicError(null);
+    setTtsNotice(null);
+    setIsSending(true);
 
     // Auto-detect query language and sync selected language state
     const detectedLang = detectQueryLanguage(textToSend, selectedLang);
@@ -988,7 +1067,7 @@ export default function PortfolioChat() {
       const response = await fetch(getApiUrl('/api/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: textToSend, context }),
+        body: JSON.stringify({ message: textToSend, context, history: recentHistory }),
       }).catch(() => null);
 
       if (response && response.ok) {
@@ -1000,6 +1079,8 @@ export default function PortfolioChat() {
     } catch {
       // Local smart fallback with live data and language selection
       aiReplyText = generateLocalResponse(textToSend, freshLiveData, activeLang);
+    } finally {
+      setIsSending(false);
     }
 
     const aiMsg: Message = { id: Math.random().toString(), sender: 'ai', text: aiReplyText, timestamp: new Date() };
@@ -1045,6 +1126,32 @@ export default function PortfolioChat() {
             <option value="mr-IN">मराठी (MR)</option>
           </select>
 
+          {(speechStatus === 'speaking' || speechStatus === 'paused') && (
+            <>
+              <button
+                onClick={togglePauseResumeSpeech}
+                className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors cursor-pointer"
+                title={speechStatus === 'paused' ? 'Resume speech' : 'Pause speech'}
+                aria-label={speechStatus === 'paused' ? 'Resume speech' : 'Pause speech'}
+              >
+                {speechStatus === 'paused' ? <Play size={12} className="text-emerald-400" /> : <Pause size={12} className="text-amber-400" />}
+              </button>
+              <button
+                onClick={stopSpeaking}
+                className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-red-400 transition-colors cursor-pointer"
+                title="Stop speech"
+                aria-label="Stop speech"
+              >
+                <Square size={12} />
+              </button>
+            </>
+          )}
+          {speechStatus === 'loading' && (
+            <span className="text-[10px] text-amber-400 flex items-center gap-1" aria-live="polite">
+              <Loader2 size={12} className="animate-spin" />
+            </span>
+          )}
+
           <button
             onClick={() => { if (isMuted) { setIsMuted(false); } else { setIsMuted(true); stopSpeaking(); } }}
             className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors cursor-pointer"
@@ -1072,17 +1179,39 @@ export default function PortfolioChat() {
                   : 'bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-bl-none shadow-sm'
               }`}
             >
-              {msg.text}
+              <div>{msg.text}</div>
+              {msg.sender === 'ai' && (
+                <div className="mt-2 pt-1.5 border-t border-zinc-800/70 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => speakResponse(msg.text, selectedLang, true)}
+                    className="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-emerald-400 transition-colors cursor-pointer"
+                    aria-label="Listen to this response"
+                  >
+                    <Volume2 size={11} /> Listen
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ))}
+        {isSending && (
+          <div className="flex justify-start" aria-live="polite">
+            <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center mr-2 flex-shrink-0 mt-0.5">
+              <Loader2 size={12} className="text-primary animate-spin" />
+            </div>
+            <div className="px-4 py-2.5 rounded-2xl rounded-bl-none bg-zinc-900 border border-zinc-800 text-zinc-400 text-xs">
+              Thinking…
+            </div>
+          </div>
+        )}
         <div ref={messagesEndRef} />
       </div>
 
-      {micError && (
-        <div className="px-4 py-1.5 bg-red-950/80 border-t border-red-800/50 text-red-300 text-[10px] flex items-center gap-1.5">
+      {(micError || ttsNotice) && (
+        <div role="status" className="px-4 py-1.5 bg-red-950/80 border-t border-red-800/50 text-red-300 text-[10px] flex items-center gap-1.5">
           <AlertCircle size={12} className="flex-shrink-0" />
-          <span>{micError}</span>
+          <span>{micError || ttsNotice}</span>
         </div>
       )}
 
@@ -1113,10 +1242,11 @@ export default function PortfolioChat() {
 
         <button
           onClick={() => handleSend(input)}
+          disabled={isSending || !input.trim()}
           aria-label="Send message"
-          className="p-2.5 bg-primary text-white rounded-xl hover:bg-primary/90 transition-all cursor-pointer shadow-md"
+          className="p-2.5 bg-primary text-white rounded-xl hover:bg-primary/90 transition-all cursor-pointer shadow-md disabled:opacity-50"
         >
-          <Send size={16} />
+          {isSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
         </button>
       </div>
     </div>

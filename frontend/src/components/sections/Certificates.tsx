@@ -254,9 +254,9 @@ export default function Certificates({ isOwner = false }: CertificatesProps) {
             transition={{ duration: 0.6 }}
             className="md:col-span-4 flex flex-col items-start"
           >
-            <h2 className="font-headline text-3xl font-bold text-on-surface mb-3 tracking-tight">
+            <h1 className="font-headline text-3xl font-bold text-on-surface mb-3 tracking-tight">
               Verified Accreditations
-            </h2>
+            </h1>
             <div className="w-12 h-1 bg-primary rounded-full mb-4" />
             <p className="text-on-surface-variant font-medium text-sm leading-relaxed mb-6">
               Official virtual internship credentials, professional programmatic accreditations, and academic honors vetted through real verification pipelines.
@@ -321,6 +321,7 @@ export default function Certificates({ isOwner = false }: CertificatesProps) {
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant/40" size={16} />
               <input
                 type="text"
+                aria-label="Search certificates"
                 placeholder="Search credential issuer, certification names..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -339,7 +340,7 @@ export default function Certificates({ isOwner = false }: CertificatesProps) {
                 key={cert.id}
                 initial={{ opacity: 0, y: 30 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-50px' }}
+                viewport={{ once: true, margin: '0px' }}
                 transition={{ duration: 0.5, delay: idx * 0.05 }}
                 className="group relative bg-surface-container-lowest border border-outline-variant/15 rounded-2xl overflow-hidden shadow-xs hover:shadow-lg hover:border-primary/25 transition-all duration-300 cursor-pointer flex flex-col justify-between"
                 onClick={() => setSelectedCert(cert)}
@@ -348,7 +349,9 @@ export default function Certificates({ isOwner = false }: CertificatesProps) {
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/5 dark:bg-white/5 border-b border-outline-variant/10">
                   <img 
                     src={cert.image} 
-                    alt={cert.title}
+                    alt={`${cert.title} certificate issued by ${cert.issuer}`}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-102"
                   />
@@ -388,16 +391,16 @@ export default function Certificates({ isOwner = false }: CertificatesProps) {
                       </span>
                     </div>
 
-                    <h3 className="font-headline text-sm font-bold text-on-surface leading-snug group-hover:text-primary transition-colors mb-1.5">
+                    <h2 className="font-headline text-sm font-bold text-on-surface leading-snug group-hover:text-primary transition-colors mb-1.5">
                       {cert.title}
-                    </h3>
+                    </h2>
                   </div>
 
                   <div className="border-t border-outline-variant/5 pt-3 mt-3 flex items-center justify-between">
-                    <span className="text-[10px] font-mono text-on-surface-variant/70 flex items-center gap-1">
+                    <span className="text-[10px] font-mono text-on-surface-variant flex items-center gap-1">
                       <Calendar size={11} /> {cert.date}
                     </span>
-                    <span className="text-[10px] font-mono font-semibold text-emerald-500 flex items-center gap-0.5">
+                    <span className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-0.5">
                       <ShieldCheck size={11} /> Verified
                     </span>
                   </div>

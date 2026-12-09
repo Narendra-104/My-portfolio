@@ -84,23 +84,11 @@ export default function App() {
   useEffect(() => {
     const isOwnerSession = localStorage.getItem('is_owner') === 'true';
     const alreadyVisited = sessionStorage.getItem('has_viewed_portfolio') === 'true';
-    
+
     if (!isOwnerSession && !alreadyVisited) {
-      const NAMESPACE = '3d3081af-1b9a-4a6d-8e90-cfe332f51c7e';
-      const KEY = 'page_views';
-      fetch(`https://api.counterapi.dev/v1/${NAMESPACE}/${KEY}/up`)
-        .then(res => {
-          if (res.ok) {
-            sessionStorage.setItem('has_viewed_portfolio', 'true');
-            return res.json();
-          }
-        })
-        .then(data => {
-          if (data && typeof data.count === 'number') {
-            localStorage.setItem('portfolio_backup_total_views', String(data.count));
-          }
-        })
-        .catch(() => {});
+      sessionStorage.setItem('has_viewed_portfolio', 'true');
+      const currentViews = parseInt(localStorage.getItem('portfolio_backup_total_views') || '0', 10);
+      localStorage.setItem('portfolio_backup_total_views', String(currentViews + 1));
     }
   }, []);
 

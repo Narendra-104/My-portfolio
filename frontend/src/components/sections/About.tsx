@@ -73,9 +73,9 @@ export default function About({ isOwner = false }: AboutProps) {
             className="md:col-span-4 flex flex-col items-start text-left"
           >
             <div className="flex items-center gap-3 mb-3">
-              <h2 className="font-headline text-3xl font-bold text-on-surface tracking-tight">
+              <h1 className="font-headline text-3xl font-bold text-on-surface tracking-tight">
                 About Me
-              </h2>
+              </h1>
               {isOwner && (
                 <button
                   onClick={() => setIsEditModalOpen(true)}
@@ -168,7 +168,7 @@ export default function About({ isOwner = false }: AboutProps) {
                       </p>
                     </div>
                   ))}
-                  <p className="font-sans text-[11px] text-on-surface-variant/80 mt-1 italic block pt-2 border-t border-outline-variant/10">
+                  <p className="font-sans text-[11px] text-on-surface-variant mt-1 italic block pt-2 border-t border-outline-variant/10">
                     {aboutData.education.details}
                   </p>
                 </div>

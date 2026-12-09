@@ -13,10 +13,29 @@ interface HeroProps {
 }
 
 export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
+  const resolvePortrait = (img?: string) => {
+    if (!img || img.startsWith('/src/assets/')) {
+      return HERO_DATA.avatarImage;
+    }
+    return img;
+  };
+
   // Initialize state from localStorage if available, otherwise use defaults
   const [profile, setProfile] = useState(() => {
     const saved = localStorage.getItem('portfolio_custom_profile');
-    return saved ? JSON.parse(saved) : {
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return {
+          ...parsed,
+          avatarImage: resolvePortrait(parsed.avatarImage),
+          fallbackImage: HERO_DATA.fallbackImage,
+        };
+      } catch {
+        // fallback below
+      }
+    }
+    return {
       name: HERO_DATA.name,
       role: HERO_DATA.role,
       tagline: HERO_DATA.tagline,
@@ -26,7 +45,7 @@ export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
     };
   });
 
-  const [imgSrc, setImgSrc] = useState(profile.avatarImage);
+  const [imgSrc, setImgSrc] = useState(resolvePortrait(profile.avatarImage));
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   // Load profile from Supabase DB on mount
@@ -34,8 +53,13 @@ export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
     async function loadDbProfile() {
       const dbProfile = await fetchPortfolioSetting<any>('portfolio_custom_profile');
       if (dbProfile && dbProfile.name) {
-        setProfile(dbProfile);
-        localStorage.setItem('portfolio_custom_profile', JSON.stringify(dbProfile));
+        const normalized = {
+          ...dbProfile,
+          avatarImage: resolvePortrait(dbProfile.avatarImage),
+          fallbackImage: HERO_DATA.fallbackImage,
+        };
+        setProfile(normalized);
+        localStorage.setItem('portfolio_custom_profile', JSON.stringify(normalized));
       }
     }
     loadDbProfile();
@@ -43,7 +67,7 @@ export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
 
   // Sync image source if profile updates
   useEffect(() => {
-    setImgSrc(profile.avatarImage);
+    setImgSrc(resolvePortrait(profile.avatarImage));
   }, [profile.avatarImage]);
 
   // Listen to profile updates from other components
@@ -117,9 +141,9 @@ export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
             {profile.name}
           </h1>
 
-          <h3 className="font-headline text-lg md:text-xl font-bold text-primary mb-3">
+          <h2 className="font-headline text-lg md:text-xl font-bold text-primary mb-3">
             {profile.role}
-          </h3>
+          </h2>
 
           {/* Subtitle */}
           <p
@@ -133,7 +157,7 @@ export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
           <div id="hero-actions" className="flex flex-wrap gap-4 items-center">
             <button
               onClick={() => onNavigate('projects')}
-              className="px-8 py-4 bg-primary text-white rounded-lg font-headline text-sm font-semibold tracking-wide hover:bg-primary/90 hover:scale-105 transition-all duration-300 shadow-lg shadow-primary/20 hover:shadow-xl cursor-pointer"
+              className="px-8 py-4 bg-primary text-on-primary rounded-lg font-headline text-sm font-semibold tracking-wide hover:bg-primary/90 hover:scale-105 transition-all duration-300 shadow-lg shadow-primary/20 hover:shadow-xl cursor-pointer"
             >
               View My Work
             </button>
@@ -166,15 +190,20 @@ export default function Hero({ onNavigate, isOwner = false }: HeroProps) {
               className="relative w-full h-full rounded-2xl overflow-hidden shadow-2xl bg-surface-container-lowest border border-outline-variant/25 transition-transform duration-500 hover:scale-[1.01] group/frame"
             >
               <img
-                className="w-full h-full object-cover select-none"
+                className="w-full h-full object-cover object-top select-none"
                 referrerPolicy="no-referrer"
                 src={imgSrc}
+                width={420}
+                height={420}
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
                 onError={() => {
-                  if (imgSrc !== profile.fallbackImage) {
-                    setImgSrc(profile.fallbackImage);
+                  if (imgSrc !== HERO_DATA.fallbackImage) {
+                    setImgSrc(HERO_DATA.fallbackImage);
                   }
                 }}
-                alt={`${profile.name} Portrait`}
+                alt={`${profile.name} — ${profile.role} portrait`}
               />
 
               {isOwner && (

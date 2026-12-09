@@ -1,12 +1,13 @@
 import { Project, Experience, Education, Certificate } from './types';
+import narendraPortrait from './assets/images/narendra-portrait.jpg';
 
 export const HERO_DATA = {
   name: 'Narendra Gond',
   role: 'Aspiring Software Developer',
   tagline: 'Engineering Student, JSPM University Pune (Wagholi) | Aspiring Software Developer | Python • DSA and Algorithms • C Language | Passionate about Problem Solving | Pune, Maharashtra, India.',
   statusTag: 'Available for Internship 2026',
-  avatarImage: '/src/assets/ng(1).jpeg', // Changed this line to use the clean asset path
-  fallbackImage: '/src/assets/ng(1).jpeg'
+  avatarImage: narendraPortrait,
+  fallbackImage: narendraPortrait
 };
 
 export const ABOUT_DATA = {

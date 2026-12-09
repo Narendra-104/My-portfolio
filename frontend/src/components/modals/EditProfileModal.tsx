@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { X, Upload, User, Briefcase, FileText, Check, RotateCcw, AlertCircle, Image, KeyRound, Loader2 } from 'lucide-react';
 import { uploadImageToSupabase, upsertPortfolioSetting } from '../../lib/db';
+import { HERO_DATA } from '../../data';
 
 interface ProfileData {
   name: string;
@@ -140,7 +141,7 @@ export default function EditProfileModal({
       role: 'Human-Centric Tech Specialist & Systems Architect',
       tagline: 'Engineering Student, JSPM University Pune (Wagholi) | Aspiring Software Developer | Python • DSA and Algorithms • C Language | Passionate about Problem Solving | Pune, Maharashtra, India.',
       statusTag: 'Available for Internship 2026',
-      avatarImage: '/src/assets/images/narendra_official_portrait_1781795673338.jpg'
+      avatarImage: HERO_DATA.avatarImage
     };
     setName(defaults.name);
     setRole(defaults.role);
