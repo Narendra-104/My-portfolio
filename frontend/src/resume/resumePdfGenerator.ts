@@ -75,10 +75,10 @@ const PROFESSIONAL_THEME: PdfTheme = {
 
 const PAGE_WIDTH = 210; // A4 width in mm
 const PAGE_HEIGHT = 297; // A4 height in mm
-const MARGIN_X = 14;
-const MARGIN_TOP = 15;
-const MARGIN_BOTTOM = 15;
-const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2; // 182mm
+const MARGIN_X = 11;
+const MARGIN_TOP = 10;
+const MARGIN_BOTTOM = 10;
+const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2; // 188mm
 
 class PdfLayoutWriter {
   public readonly doc: jsPDF;
@@ -133,19 +133,19 @@ class PdfLayoutWriter {
   }
 
   public drawSectionHeading(title: string): void {
-    // Keep heading with at least ~16mm of content below it
-    this.ensureSpace(22);
-    this.y += 2;
+    // Keep heading with at least ~13mm of content below it
+    this.ensureSpace(16);
+    this.y += 1.2;
     const prepared = preparePdfText(title.toUpperCase());
-    this.applyFont('bold', 10.5, prepared.useUnicodeFont);
+    this.applyFont('bold', 9.2, prepared.useUnicodeFont);
     this.setColor(this.theme.accent);
     this.doc.text(prepared.text, MARGIN_X, this.y);
-    this.y += 1.8;
+    this.y += 1.3;
 
     this.setDrawColor(this.theme.divider);
-    this.doc.setLineWidth(this.theme.isProfessional ? 0.55 : 0.35);
+    this.doc.setLineWidth(this.theme.isProfessional ? 0.5 : 0.3);
     this.doc.line(MARGIN_X, this.y, PAGE_WIDTH - MARGIN_X, this.y);
-    this.y += 4.8;
+    this.y += 3.6;
   }
 
   public drawWrappedText(
@@ -165,18 +165,18 @@ class PdfLayoutWriter {
 
     const x = options?.x ?? MARGIN_X;
     const maxWidth = options?.maxWidth ?? CONTENT_WIDTH - (x - MARGIN_X);
-    const fontSize = options?.fontSize ?? 9.5;
+    const fontSize = options?.fontSize ?? 8.3;
     const fontStyle = options?.fontStyle ?? 'normal';
     const color = options?.color ?? this.theme.textPrimary;
-    const lineHeight = options?.lineHeight ?? fontSize * 0.44;
-    const gapAfter = options?.gapAfter ?? 2;
+    const lineHeight = options?.lineHeight ?? fontSize * 0.42;
+    const gapAfter = options?.gapAfter ?? 1.2;
 
     this.applyFont(fontStyle, fontSize, prepared.useUnicodeFont);
     this.setColor(color);
 
     const lines = this.doc.splitTextToSize(prepared.text, maxWidth) as string[];
     for (const line of lines) {
-      this.ensureSpace(lineHeight + 1.5);
+      this.ensureSpace(lineHeight + 1.2);
       const lineUseUnicode = prepared.useUnicodeFont && needsUnicodePdfFont(line);
       this.applyFont(fontStyle, fontSize, lineUseUnicode);
       this.doc.text(lineUseUnicode ? line : toHelveticaAsciiText(line), x, this.y);
@@ -258,14 +258,14 @@ class PdfLayoutWriter {
   ): void {
     const preparedLeft = preparePdfText(leftText);
     const preparedRight = preparePdfText(rightText);
-    const fontSize = options?.fontSize ?? 10;
-    const lineHeight = fontSize * 0.44;
+    const fontSize = options?.fontSize ?? 8.8;
+    const lineHeight = fontSize * 0.41;
 
-    this.ensureSpace(lineHeight + 5);
+    this.ensureSpace(lineHeight + 3.5);
 
     let rightWidth = 0;
     if (preparedRight.text) {
-      this.applyFont('normal', 8.8, preparedRight.useUnicodeFont);
+      this.applyFont('normal', 7.8, preparedRight.useUnicodeFont);
       rightWidth = this.doc.getTextWidth(preparedRight.text) + 4;
     }
 
@@ -276,14 +276,14 @@ class PdfLayoutWriter {
     const leftLines = this.doc.splitTextToSize(preparedLeft.text, leftMaxWidth) as string[];
 
     if (preparedRight.text) {
-      this.applyFont('normal', 8.8, preparedRight.useUnicodeFont);
+      this.applyFont('normal', 7.8, preparedRight.useUnicodeFont);
       this.setColor(options?.rightColor ?? this.theme.textMuted);
       this.doc.text(preparedRight.text, PAGE_WIDTH - MARGIN_X, this.y, { align: 'right' });
     }
 
     this.setColor(options?.leftColor ?? this.theme.textPrimary);
     for (const line of leftLines) {
-      this.ensureSpace(lineHeight + 1);
+      this.ensureSpace(lineHeight + 0.8);
       const lineUseUnicode = preparedLeft.useUnicodeFont && needsUnicodePdfFont(line);
       this.applyFont('bold', fontSize, lineUseUnicode);
       this.doc.text(lineUseUnicode ? line : toHelveticaAsciiText(line), MARGIN_X, this.y);
@@ -291,53 +291,99 @@ class PdfLayoutWriter {
     }
   }
 
-  public drawBulletItem(text: string, fontSize = 9.3): void {
+  public drawBulletItem(text: string, fontSize = 8.1): void {
     const prepared = preparePdfText(text);
     if (!prepared.text) return;
 
-    const bulletX = MARGIN_X + 2;
-    const textX = MARGIN_X + 6;
+    const bulletX = MARGIN_X + 1.5;
+    const textX = MARGIN_X + 5;
     const maxWidth = PAGE_WIDTH - MARGIN_X - textX;
-    const lineHeight = fontSize * 0.44;
+    const lineHeight = fontSize * 0.41;
 
     this.applyFont('normal', fontSize, prepared.useUnicodeFont);
     this.setColor(this.theme.textPrimary);
 
     const lines = this.doc.splitTextToSize(prepared.text, maxWidth) as string[];
-    this.ensureSpace(lineHeight + 2);
+    this.ensureSpace(lineHeight + 1.2);
     this.applyFont('normal', fontSize, false);
     this.doc.text('-', bulletX, this.y);
 
     lines.forEach((line) => {
-      this.ensureSpace(lineHeight + 1);
+      this.ensureSpace(lineHeight + 0.8);
       const lineUseUnicode = prepared.useUnicodeFont && needsUnicodePdfFont(line);
       this.applyFont('normal', fontSize, lineUseUnicode);
       this.doc.text(lineUseUnicode ? line : toHelveticaAsciiText(line), textX, this.y);
       this.y += lineHeight;
     });
-    this.y += 1.2;
+    this.y += 0.6;
+  }
+
+  public drawBulletWithInlineLink(
+    text: string,
+    linkLabel?: string,
+    linkUrl?: string,
+    fontSize = 8.1,
+  ): void {
+    const prepared = preparePdfText(text);
+    if (!prepared.text) return;
+
+    const bulletX = MARGIN_X + 1.5;
+    const textX = MARGIN_X + 5;
+    const maxWidth = PAGE_WIDTH - MARGIN_X - textX;
+    const lineHeight = fontSize * 0.41;
+
+    this.applyFont('normal', fontSize, prepared.useUnicodeFont);
+    const lines = this.doc.splitTextToSize(prepared.text, maxWidth) as string[];
+    this.ensureSpace(lineHeight + 1.2);
+
+    this.applyFont('normal', fontSize, false);
+    this.setColor(this.theme.textPrimary);
+    this.doc.text('-', bulletX, this.y);
+
+    lines.forEach((line, idx) => {
+      if (idx > 0) {
+        this.ensureSpace(lineHeight + 0.8);
+      }
+      const lineUseUnicode = prepared.useUnicodeFont && needsUnicodePdfFont(line);
+      this.applyFont('normal', fontSize, lineUseUnicode);
+      this.setColor(this.theme.textPrimary);
+      const renderedLine = lineUseUnicode ? line : toHelveticaAsciiText(line);
+      this.doc.text(renderedLine, textX, this.y);
+
+      if (idx === lines.length - 1 && linkLabel && linkUrl) {
+        const lineWidth = this.doc.getTextWidth(renderedLine);
+        const safeLink = preparePdfText(` ${linkLabel}`);
+        this.applyFont('normal', 7.6, safeLink.useUnicodeFont);
+        const linkW = this.doc.getTextWidth(safeLink.text);
+        let linkX = textX + lineWidth + 1.5;
+        if (linkX + linkW > PAGE_WIDTH - MARGIN_X) {
+          this.y += lineHeight;
+          this.ensureSpace(lineHeight + 0.8);
+          linkX = textX;
+        }
+        this.setColor(this.theme.linkColor);
+        this.doc.textWithLink(safeLink.text.trim(), linkX, this.y, { url: linkUrl });
+      }
+      this.y += lineHeight;
+    });
+    this.y += 0.6;
   }
 }
 
 function renderAtsHeader(writer: PdfLayoutWriter, data: ResumeData): void {
   const { doc } = writer;
   const namePrep = preparePdfText(data.name.toUpperCase());
-  writer.applyFont('bold', 18, namePrep.useUnicodeFont);
+  writer.applyFont('bold', 15, namePrep.useUnicodeFont);
   writer.setColor(ATS_THEME.textPrimary);
   doc.text(namePrep.text, MARGIN_X, writer.y);
-  writer.y += 6.2;
+  writer.y += 4.8;
 
-  const rolePrep = preparePdfText(data.role);
-  writer.applyFont('bold', 10.5, rolePrep.useUnicodeFont);
+  const roleLoc = data.contact.location ? `${data.role}  |  ${data.contact.location}` : data.role;
+  const rolePrep = preparePdfText(roleLoc);
+  writer.applyFont('bold', 9.2, rolePrep.useUnicodeFont);
   writer.setColor(ATS_THEME.textMuted);
   doc.text(rolePrep.text, MARGIN_X, writer.y);
-  writer.y += 5;
-
-  const locPrep = preparePdfText(data.contact.location);
-  writer.applyFont('normal', 8.8, locPrep.useUnicodeFont);
-  writer.setColor(ATS_THEME.textMuted);
-  doc.text(locPrep.text, MARGIN_X, writer.y);
-  writer.y += 4.3;
+  writer.y += 4.0;
 
   writer.drawInlineLinks(
     [
@@ -347,23 +393,23 @@ function renderAtsHeader(writer: PdfLayoutWriter, data: ResumeData): void {
       { label: data.contact.portfolioLabel, url: data.contact.portfolioUrl },
     ],
     {
-      fontSize: 8.8,
+      fontSize: 7.8,
       color: ATS_THEME.linkColor,
       separator: '  |  ',
       underline: true,
-      gapAfter: 2.5,
+      gapAfter: 1.5,
     },
   );
 
   writer.setDrawColor(ATS_THEME.textPrimary);
-  doc.setLineWidth(0.6);
+  doc.setLineWidth(0.5);
   doc.line(MARGIN_X, writer.y, PAGE_WIDTH - MARGIN_X, writer.y);
-  writer.y += 4.5;
+  writer.y += 3.2;
 }
 
 function renderProfessionalHeader(writer: PdfLayoutWriter, data: ResumeData): void {
   const { doc } = writer;
-  const headerHeight = 36;
+  const headerHeight = 27;
 
   // Full-bleed navy executive banner (no profile photo)
   writer.setFillColor(PROFESSIONAL_THEME.accent);
@@ -371,24 +417,20 @@ function renderProfessionalHeader(writer: PdfLayoutWriter, data: ResumeData): vo
 
   // Subtle accent stripe at bottom of header
   writer.setFillColor([56, 189, 248]); // sky-400
-  doc.rect(0, headerHeight, PAGE_WIDTH, 1.1, 'F');
+  doc.rect(0, headerHeight, PAGE_WIDTH, 0.9, 'F');
 
   const namePrep = preparePdfText(data.name);
-  writer.applyFont('bold', 20, namePrep.useUnicodeFont);
+  writer.applyFont('bold', 16.5, namePrep.useUnicodeFont);
   doc.setTextColor(255, 255, 255);
-  doc.text(namePrep.text, MARGIN_X, 13.5);
+  doc.text(namePrep.text, MARGIN_X, 10.5);
 
-  const rolePrep = preparePdfText(data.role);
-  writer.applyFont('normal', 10.5, rolePrep.useUnicodeFont);
+  const roleLoc = data.contact.location ? `${data.role}  |  ${data.contact.location}` : data.role;
+  const rolePrep = preparePdfText(roleLoc);
+  writer.applyFont('normal', 9.2, rolePrep.useUnicodeFont);
   doc.setTextColor(186, 230, 253); // sky-200
-  doc.text(rolePrep.text, MARGIN_X, 19.5);
+  doc.text(rolePrep.text, MARGIN_X, 15.8);
 
-  const locPrep = preparePdfText(data.contact.location);
-  writer.applyFont('normal', 8.5, locPrep.useUnicodeFont);
-  doc.setTextColor(226, 232, 240);
-  doc.text(locPrep.text, MARGIN_X, 25.5);
-
-  writer.y = 30.8;
+  writer.y = 21.5;
   writer.drawInlineLinks(
     [
       { label: data.contact.email, url: `mailto:${data.contact.email}` },
@@ -397,7 +439,7 @@ function renderProfessionalHeader(writer: PdfLayoutWriter, data: ResumeData): vo
       { label: data.contact.portfolioLabel, url: data.contact.portfolioUrl },
     ],
     {
-      fontSize: 8.5,
+      fontSize: 7.8,
       color: [186, 230, 253],
       separator: '  |  ',
       underline: true,
@@ -405,7 +447,7 @@ function renderProfessionalHeader(writer: PdfLayoutWriter, data: ResumeData): vo
     },
   );
 
-  writer.y = headerHeight + 7.5;
+  writer.y = headerHeight + 5.0;
 }
 
 function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
@@ -413,12 +455,12 @@ function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
   writer.drawSectionHeading(
     writer.theme.isProfessional ? 'Profile Summary' : 'Professional Summary',
   );
-  writer.drawWrappedText(data.summary, { gapAfter: 2 });
+  writer.drawWrappedText(data.summary, { fontSize: 8.3, gapAfter: 1.0 });
   if (data.careerObjective && data.careerObjective !== data.summary) {
     writer.drawWrappedText(`Career Objective: ${data.careerObjective}`, {
       color: writer.theme.textMuted,
-      fontSize: 9.2,
-      gapAfter: 2.5,
+      fontSize: 8.1,
+      gapAfter: 1.2,
     });
   }
 
@@ -429,8 +471,8 @@ function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
     );
     data.skillGroups.forEach((group) => {
       writer.drawWrappedText(`${group.label}: ${group.items.join(', ')}`, {
-        fontSize: 9.3,
-        gapAfter: 1.8,
+        fontSize: 8.2,
+        gapAfter: 0.9,
       });
     });
   }
@@ -439,28 +481,23 @@ function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
   if (data.experiences.length > 0) {
     writer.drawSectionHeading('Experience & Internships');
     data.experiences.forEach((exp) => {
-      const heading = exp.company ? `${exp.role} - ${exp.company}` : exp.role;
+      const roleOrg = exp.company ? `${exp.role} - ${exp.company}` : exp.role;
+      const heading = exp.location ? `${roleOrg} (${exp.location})` : roleOrg;
       writer.drawRowHeader(heading, exp.period || '', {
         leftColor: writer.theme.accent,
       });
-      if (exp.location) {
-        writer.drawWrappedText(exp.location, {
-          fontSize: 8.7,
-          color: writer.theme.textMuted,
-          gapAfter: 1.2,
-        });
-      }
       if (exp.description) {
         writer.drawWrappedText(exp.description, {
-          fontSize: 9.3,
-          gapAfter: exp.bullets?.length ? 1.5 : 3,
+          fontSize: 8.1,
+          color: writer.theme.textMuted,
+          gapAfter: exp.bullets?.length ? 0.6 : 1.4,
         });
       }
       if (exp.bullets && exp.bullets.length > 0) {
         exp.bullets.forEach((bullet) => {
-          writer.drawBulletItem(bullet, 9.1);
+          writer.drawBulletItem(bullet, 8.0);
         });
-        writer.y += 1.5;
+        writer.y += 0.6;
       }
     });
   }
@@ -476,36 +513,40 @@ function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
         leftColor: writer.theme.accent,
       });
 
+      const metaParts: string[] = [];
       if (proj.tags && proj.tags.length > 0) {
-        writer.drawWrappedText(`Tech Stack: ${proj.tags.join(', ')}`, {
-          fontSize: 8.7,
+        metaParts.push(`Tech: ${proj.tags.join(', ')}`);
+      }
+      if (metaParts.length > 0) {
+        writer.drawWrappedText(metaParts.join(' | '), {
+          fontSize: 7.7,
           color: writer.theme.textMuted,
-          gapAfter: 1.2,
+          gapAfter: 0.5,
         });
       }
 
       if (proj.description) {
         writer.drawWrappedText(proj.description, {
-          fontSize: 9.3,
-          gapAfter: 1.5,
+          fontSize: 8.1,
+          gapAfter: 0.7,
         });
       }
 
       const projectLinks: LinkItem[] = [];
       if (proj.github) {
-        projectLinks.push({ label: `GitHub: ${proj.github}`, url: proj.github });
+        projectLinks.push({ label: 'GitHub', url: proj.github });
       }
       if (proj.link) {
         projectLinks.push({ label: `Live: ${proj.link}`, url: proj.link });
       }
       if (projectLinks.length > 0) {
         writer.drawInlineLinks(projectLinks, {
-          fontSize: 8.3,
-          separator: '   ',
-          gapAfter: 2.5,
+          fontSize: 7.6,
+          separator: '  |  ',
+          gapAfter: 1.2,
         });
       } else {
-        writer.y += 1.5;
+        writer.y += 0.8;
       }
     });
   }
@@ -515,25 +556,20 @@ function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
   writer.drawRowHeader(data.education.degree, data.education.period, {
     leftColor: writer.theme.accent,
   });
-  writer.drawWrappedText(
-    data.education.cgpa
-      ? `${data.education.institution} (CGPA: ${data.education.cgpa})`
-      : data.education.institution,
-    {
-      fontSize: 9.4,
-      color: writer.theme.textMuted,
-      gapAfter: 1.5,
-    },
-  );
+  const eduLineParts = [
+    data.education.institution,
+    data.education.cgpa ? `CGPA: ${data.education.cgpa}` : '',
+    data.education.honors?.length ? data.education.honors.join(', ') : '',
+  ].filter(Boolean);
+  writer.drawWrappedText(eduLineParts.join(' | '), {
+    fontSize: 8.1,
+    color: writer.theme.textMuted,
+    gapAfter: 0.6,
+  });
   if (data.education.details) {
     writer.drawWrappedText(data.education.details, {
-      fontSize: 9.2,
-      gapAfter: 1.5,
-    });
-  }
-  if (data.education.honors && data.education.honors.length > 0) {
-    data.education.honors.forEach((item) => {
-      writer.drawBulletItem(item, 9.2);
+      fontSize: 8.0,
+      gapAfter: 1.0,
     });
   }
 
@@ -548,18 +584,12 @@ function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
       ]
         .filter(Boolean)
         .join(' ');
-      writer.drawBulletItem(certLine, 9.2);
-      if (cert.verifyUrl) {
-        writer.drawInlineLinks(
-          [{ label: `Verify: ${cert.verifyUrl}`, url: cert.verifyUrl }],
-          {
-            x: MARGIN_X + 6,
-            maxWidth: CONTENT_WIDTH - 6,
-            fontSize: 8.2,
-            gapAfter: 1.5,
-          },
-        );
-      }
+      writer.drawBulletWithInlineLink(
+        certLine,
+        cert.verifyUrl ? '[Verify]' : undefined,
+        cert.verifyUrl || undefined,
+        8.0,
+      );
     });
   }
 
@@ -567,7 +597,7 @@ function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
   if (data.achievements.length > 0) {
     writer.drawSectionHeading('Achievements & Competitions');
     data.achievements.forEach((item) => {
-      writer.drawBulletItem(item, 9.2);
+      writer.drawBulletItem(item, 8.0);
     });
   }
 }

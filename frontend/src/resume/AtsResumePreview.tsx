@@ -110,6 +110,11 @@ export const AtsResumePreview: React.FC<ResumePreviewProps> = ({ data, id }) => 
                   <div className="font-bold text-neutral-950">
                     {exp.role}
                     {exp.company ? ` — ${exp.company}` : ''}
+                    {exp.location ? (
+                      <span className="font-normal text-xs text-neutral-600">
+                        {` (${exp.location})`}
+                      </span>
+                    ) : null}
                   </div>
                   {exp.period && (
                     <div className="text-xs font-medium text-neutral-700 shrink-0">
@@ -117,11 +122,8 @@ export const AtsResumePreview: React.FC<ResumePreviewProps> = ({ data, id }) => 
                     </div>
                   )}
                 </div>
-                {exp.location && (
-                  <div className="text-xs text-neutral-600">{exp.location}</div>
-                )}
                 {exp.description && (
-                  <p className="mt-1 text-neutral-800">{exp.description}</p>
+                  <p className="mt-0.5 text-neutral-800">{exp.description}</p>
                 )}
                 {exp.bullets && exp.bullets.length > 0 && (
                   <ul className="mt-1 list-disc pl-5 space-y-0.5 text-neutral-800">

@@ -116,6 +116,11 @@ export const ProfessionalResumePreview: React.FC<ResumePreviewProps> = ({ data, 
                   <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5">
                     <div className="font-bold text-[#0F294A] text-[14px]">
                       {exp.role}
+                      {(exp.company || exp.location) && (
+                        <span className="font-medium text-xs text-slate-600">
+                          {` — ${[exp.company, exp.location].filter(Boolean).join(' • ')}`}
+                        </span>
+                      )}
                     </div>
                     {exp.period && (
                       <div className="text-xs font-semibold text-[#1E3A8A] shrink-0">
@@ -123,13 +128,8 @@ export const ProfessionalResumePreview: React.FC<ResumePreviewProps> = ({ data, 
                       </div>
                     )}
                   </div>
-                  {(exp.company || exp.location) && (
-                    <div className="text-xs font-medium text-slate-600 mt-0.5">
-                      {[exp.company, exp.location].filter(Boolean).join(' • ')}
-                    </div>
-                  )}
                   {exp.description && (
-                    <p className="mt-1.5 text-slate-700">{exp.description}</p>
+                    <p className="mt-1 text-slate-700">{exp.description}</p>
                   )}
                   {exp.bullets && exp.bullets.length > 0 && (
                     <ul className="mt-1.5 list-disc pl-5 space-y-0.5 text-slate-700">

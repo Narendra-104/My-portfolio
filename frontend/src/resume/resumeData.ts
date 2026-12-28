@@ -109,6 +109,33 @@ function dedupeStrings(items: (string | undefined | null)[]): string[] {
   return out;
 }
 
+/**
+ * Shortens overly long portfolio paragraphs cleanly for single-page resume readability,
+ * preferring sentence boundaries before falling back to word boundaries.
+ */
+export function shortenDescription(input?: string | null, maxLength = 135): string {
+  const clean = (input || '').replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length <= maxLength) {
+    return clean;
+  }
+
+  // Try stopping cleanly at the first sentence end if it leaves a meaningful summary
+  const minSentenceCut = Math.floor(maxLength * 0.45);
+  const sentenceMatches = clean.slice(0, maxLength).match(/^.+?[.।\u0964](?=\s|$)/);
+  if (sentenceMatches && sentenceMatches[0].length >= minSentenceCut) {
+    return sentenceMatches[0].trim();
+  }
+
+  const sliced = clean.slice(0, Math.max(10, maxLength - 3));
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = lastSpace > minSentenceCut ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[,;:\-–—]+$/, '').trim()}...`;
+}
+
+function cleanPortfolioTitle(input?: string | null): string {
+  return (input || '').replace(/\s+\./g, '').replace(/\s+/g, ' ').trim();
+}
+
 export function buildResumeDataFromSources(sources: {
   profile?: any;
   about?: any;
@@ -135,14 +162,16 @@ export function buildResumeDataFromSources(sources: {
   const role = (profile.role || HERO_DATA.role).trim();
   const statusTag = (profile.statusTag || HERO_DATA.statusTag).trim();
 
-  const summary = (
+  const rawSummary = (
     about.journey ||
     profile.tagline ||
     about.byline ||
     HERO_DATA.tagline
   ).trim();
+  const summary = shortenDescription(rawSummary, 195);
 
-  const careerObjective = (about.careerObjective || ABOUT_DATA.careerObjective).trim();
+  const rawObjective = (about.careerObjective || ABOUT_DATA.careerObjective).trim();
+  const careerObjective = summary.length >= 120 ? '' : shortenDescription(rawObjective, 130);
 
   const rawEdu = about.education || ABOUT_DATA.education;
   const education: Education = {
@@ -153,7 +182,7 @@ export function buildResumeDataFromSources(sources: {
     honors: Array.isArray(rawEdu.honors)
       ? rawEdu.honors.filter((h: unknown) => typeof h === 'string' && h.trim().length > 0)
       : ABOUT_DATA.education.honors,
-    details: (rawEdu.details || ABOUT_DATA.education.details).trim(),
+    details: shortenDescription(rawEdu.details || ABOUT_DATA.education.details, 115),
   };
 
   const col1 = Array.isArray(rawSkills.column1) ? rawSkills.column1 : RESUME_SKILLS.column1;
@@ -170,57 +199,69 @@ export function buildResumeDataFromSources(sources: {
   }
   const allSkills = dedupeStrings([...coreItems, ...devItems]);
 
-  const experiences: Experience[] = Array.isArray(sources.experiences)
-    ? sources.experiences.map((exp, i) => ({
-        id: exp.id || `exp_${i}`,
-        role: (exp.role || 'Role').trim(),
-        company: (exp.company || 'Organization').trim(),
-        location: (exp.location || '').trim(),
-        period: (exp.period || '').trim(),
-        description: (exp.description || '').trim(),
-        bullets: Array.isArray(exp.bullets)
-          ? exp.bullets.map((b) => String(b).trim()).filter(Boolean)
-          : [],
-        skills: Array.isArray(exp.skills)
-          ? exp.skills.map((s) => String(s).trim()).filter(Boolean)
-          : [],
-      }))
+  const rawExperiences = Array.isArray(sources.experiences)
+    ? sources.experiences
     : EXPERIENCE_DATA;
+  const experiences: Experience[] = rawExperiences.map((exp, i) => ({
+    id: exp.id || `exp_${i}`,
+    role: (exp.role || 'Role').trim(),
+    company: (exp.company || 'Organization').trim(),
+    location: (exp.location || '').trim(),
+    period: (exp.period || '').trim(),
+    description: shortenDescription(exp.description, 115),
+    bullets: Array.isArray(exp.bullets)
+      ? exp.bullets
+          .map((b) => shortenDescription(String(b), 105))
+          .filter(Boolean)
+          .slice(0, 2)
+      : [],
+    skills: Array.isArray(exp.skills)
+      ? exp.skills.map((s) => String(s).trim()).filter(Boolean)
+      : [],
+  }));
 
-  const projects: Project[] = Array.isArray(sources.projects)
-    ? sources.projects.map((p, i) => ({
-        id: p.id || `proj_${i}`,
-        title: (p.title || 'Untitled Project').trim(),
-        category: (p.category || 'Development').trim(),
-        description: (p.description || '').trim(),
-        longDescription: (p.longDescription || '').trim(),
-        image: p.image || '',
-        tags: Array.isArray(p.tags) ? p.tags.map((t) => String(t).trim()).filter(Boolean) : [],
-        link: p.link?.trim() || undefined,
-        github: p.github?.trim() || undefined,
-        metrics: Array.isArray(p.metrics) ? p.metrics : undefined,
-      }))
-    : PROJECTS_DATA;
+  const rawProjects = Array.isArray(sources.projects) ? sources.projects : PROJECTS_DATA;
+  const projects: Project[] = rawProjects.map((p, i) => ({
+    id: p.id || `proj_${i}`,
+    title: cleanPortfolioTitle(p.title || 'Untitled Project'),
+    category: (p.category || 'Development').trim(),
+    description: shortenDescription(p.description, 130),
+    longDescription: '',
+    image: p.image || '',
+    tags: Array.isArray(p.tags)
+      ? p.tags
+          .map((t) => String(t).trim())
+          .filter(Boolean)
+          .slice(0, 8)
+      : [],
+    link: p.link?.trim() || undefined,
+    github: p.github?.trim() || undefined,
+    metrics: Array.isArray(p.metrics) ? p.metrics : undefined,
+  }));
 
-  const certificates: Certificate[] = Array.isArray(sources.certificates)
-    ? sources.certificates.map((c, i) => ({
-        id: c.id || `cert_${i}`,
-        title: (c.title || 'Certification').trim(),
-        issuer: (c.issuer || '').trim(),
-        date: (c.date || '').trim(),
-        certId: (c.certId || '').trim(),
-        image: c.image || '',
-        verifyUrl: (c.verifyUrl || '').trim(),
-      }))
+  const rawCertificates = Array.isArray(sources.certificates)
+    ? sources.certificates
     : CERTIFICATES_DATA;
+  const certificates: Certificate[] = rawCertificates.map((c, i) => ({
+    id: c.id || `cert_${i}`,
+    title: cleanPortfolioTitle(c.title || 'Certification'),
+    issuer: (c.issuer || '').trim(),
+    date: (c.date || '').trim(),
+    certId: (c.certId || '').trim(),
+    image: c.image || '',
+    verifyUrl: (c.verifyUrl || '').trim(),
+  }));
 
-  const specBullets = Array.isArray(about.specialization?.bullets)
-    ? about.specialization.bullets.map((b: string) => `Specialization: ${b}`)
+  const customAchievements = Array.isArray(sources.achievements)
+    ? sources.achievements
+    : [];
+  const compactSpecs = Array.isArray(about.specialization?.bullets) && about.specialization.bullets.length > 0
+    ? [`Technical Focus: ${about.specialization.bullets.map((b: string) => b.trim()).filter(Boolean).join(' | ')}`]
     : [];
 
   const achievements = dedupeStrings([
-    ...(Array.isArray(sources.achievements) ? sources.achievements : []),
-    ...specBullets,
+    ...customAchievements,
+    ...compactSpecs,
   ]);
 
   const linkedinUrl = (sources.linkedinUrl || DEFAULT_LINKEDIN_URL).trim();

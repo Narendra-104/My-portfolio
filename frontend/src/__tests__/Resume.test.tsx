@@ -8,6 +8,7 @@ import {
   buildResumeDataFromSources,
   fetchFreshResumeData,
   getCachedResumeData,
+  shortenDescription,
 } from '../resume/resumeData';
 import { AtsResumePreview } from '../resume/AtsResumePreview';
 import { ProfessionalResumePreview } from '../resume/ProfessionalResumePreview';
@@ -282,9 +283,18 @@ describe('Dynamic Dual-Format Resume Generator', () => {
     expect(Math.round(proPdf.doc.internal.pageSize.getWidth())).toBe(210);
     expect(Math.round(proPdf.doc.internal.pageSize.getHeight())).toBe(297);
 
-    // Multi-page pagination check
+    // Multi-page pagination check when explicitly supplying 10+ custom projects
     expect(atsPdf.pageCount).toBeGreaterThanOrEqual(2);
     expect(proPdf.pageCount).toBeGreaterThanOrEqual(2);
+
+    // Standard portfolio content with long descriptions shortens cleanly and fits onto 1 A4 page
+    const onePageData = buildResumeDataFromSources({});
+    expect(onePageData.summary.length).toBeLessThanOrEqual(195);
+    expect(shortenDescription('Short sentence.', 100)).toBe('Short sentence.');
+    const atsSingle = await generateResumePdf(onePageData, 'ats', { save: false });
+    const proSingle = await generateResumePdf(onePageData, 'professional', { save: false });
+    expect(atsSingle.pageCount).toBe(1);
+    expect(proSingle.pageCount).toBe(1);
 
     const atsRaw = decodePdfBytes(atsPdf.arrayBuffer);
     const proRaw = decodePdfBytes(proPdf.arrayBuffer);
@@ -496,7 +506,7 @@ describe('Dynamic Dual-Format Resume Generator', () => {
       expect(raw).toContain('/CIDFontType2');
 
       const extracted = extractSearchablePdfText(result.arrayBuffer);
-      expect(extracted).toContain('Narendra Gond');
+      expect(extracted.toLowerCase()).toContain('narendra gond');
       expect(extracted).toContain('WeatherGPT');
       // Verify Hindi Devanagari text survives intact & maps back cleanly via ToUnicode CMap
       expect(extracted).toContain('सॉफ्टवेयर');

@@ -330,11 +330,11 @@ export default function Resume({ isOwner = false }: ResumeProps) {
 
   return (
     <section id="resume" className="py-24 bg-background scroll-mt-20 text-left">
-      {/* Scoped print styling for multi-page normal-flow A4 printing without modifying global index.css */}
+      {/* Scoped print styling for compact single-page A4 flow (with clean multi-page overflow fallback) */}
       <style>{`
         @page {
           size: A4 portrait;
-          margin: 12mm;
+          margin: 7mm;
         }
         @media print {
           body > *:not(#resume-print-root) {
@@ -356,6 +356,20 @@ export default function Resume({ isOwner = false }: ResumeProps) {
             max-width: none !important;
             width: 100% !important;
             overflow: visible !important;
+            font-size: 10px !important;
+            line-height: 1.28 !important;
+            padding: 0 !important;
+          }
+          #resume-print-root header {
+            padding: 10px 14px !important;
+            margin-bottom: 8px !important;
+          }
+          #resume-print-root section {
+            margin-bottom: 7px !important;
+          }
+          #resume-print-root h4 {
+            margin-bottom: 4px !important;
+            padding-bottom: 2px !important;
           }
         }
       `}</style>
