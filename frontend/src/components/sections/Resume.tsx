@@ -349,6 +349,19 @@ export default function Resume({ isOwner = false }: ResumeProps) {
             background: #ffffff !important;
             margin: 0 !important;
             padding: 0 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          #resume-print-root .resume-pro-grid {
+            display: grid !important;
+            grid-template-columns: 34% 66% !important;
+          }
+          #resume-print-root .resume-pro-header > div {
+            padding-left: 34% !important;
+          }
+          #resume-print-root .resume-pro-header > div > div {
+            padding-left: 20px !important;
+            text-align: left !important;
           }
           #resume-print-root article {
             border: none !important;
@@ -361,11 +374,10 @@ export default function Resume({ isOwner = false }: ResumeProps) {
             padding: 0 !important;
           }
           #resume-print-root header {
-            padding: 10px 14px !important;
-            margin-bottom: 8px !important;
+            padding: 14px 18px !important;
           }
           #resume-print-root section {
-            margin-bottom: 7px !important;
+            margin-bottom: 6px !important;
           }
           #resume-print-root h4 {
             margin-bottom: 4px !important;
@@ -496,7 +508,7 @@ export default function Resume({ isOwner = false }: ResumeProps) {
                 </span>
               </div>
               <p className="text-[11px] text-on-surface-variant leading-relaxed">
-                Executive Navy-Blue &amp; White presentation with refined typography for recruiters and LinkedIn applications.
+                Two-column Navy Executive layout with portfolio portrait and timeline sections on a crisp A4 page.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <button

@@ -407,49 +407,6 @@ function renderAtsHeader(writer: PdfLayoutWriter, data: ResumeData): void {
   writer.y += 3.2;
 }
 
-function renderProfessionalHeader(writer: PdfLayoutWriter, data: ResumeData): void {
-  const { doc } = writer;
-  const headerHeight = 27;
-
-  // Full-bleed navy executive banner (no profile photo)
-  writer.setFillColor(PROFESSIONAL_THEME.accent);
-  doc.rect(0, 0, PAGE_WIDTH, headerHeight, 'F');
-
-  // Subtle accent stripe at bottom of header
-  writer.setFillColor([56, 189, 248]); // sky-400
-  doc.rect(0, headerHeight, PAGE_WIDTH, 0.9, 'F');
-
-  const namePrep = preparePdfText(data.name);
-  writer.applyFont('bold', 16.5, namePrep.useUnicodeFont);
-  doc.setTextColor(255, 255, 255);
-  doc.text(namePrep.text, MARGIN_X, 10.5);
-
-  const roleLoc = data.contact.location ? `${data.role}  |  ${data.contact.location}` : data.role;
-  const rolePrep = preparePdfText(roleLoc);
-  writer.applyFont('normal', 9.2, rolePrep.useUnicodeFont);
-  doc.setTextColor(186, 230, 253); // sky-200
-  doc.text(rolePrep.text, MARGIN_X, 15.8);
-
-  writer.y = 21.5;
-  writer.drawInlineLinks(
-    [
-      { label: data.contact.email, url: `mailto:${data.contact.email}` },
-      { label: data.contact.linkedinLabel, url: data.contact.linkedinUrl },
-      { label: data.contact.githubLabel, url: data.contact.githubUrl },
-      { label: data.contact.portfolioLabel, url: data.contact.portfolioUrl },
-    ],
-    {
-      fontSize: 7.8,
-      color: [186, 230, 253],
-      separator: '  |  ',
-      underline: true,
-      gapAfter: 0,
-    },
-  );
-
-  writer.y = headerHeight + 5.0;
-}
-
 function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
   // 1. Summary
   writer.drawSectionHeading(
@@ -602,6 +559,610 @@ function renderSharedBody(writer: PdfLayoutWriter, data: ResumeData): void {
   }
 }
 
+async function loadCircularPortraitDataUrl(
+  primaryUrl: string,
+  fallbackUrl?: string,
+): Promise<{ dataUrl: string; format: 'JPEG' | 'PNG' } | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return null;
+  }
+
+  // Skip image fetch/timer immediately in headless test DOMs without 2D canvas support
+  try {
+    const probe = document.createElement('canvas');
+    if (typeof probe.getContext !== 'function' || !probe.getContext('2d')) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  const renderImageToCircle = (img: HTMLImageElement) => {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    // White backing matches the white portrait ring seamlessly while allowing compact JPEG output
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+
+    const scale = Math.max(size / img.naturalWidth, size / img.naturalHeight);
+    const drawW = img.naturalWidth * scale;
+    const drawH = img.naturalHeight * scale;
+    const drawX = (size - drawW) / 2;
+    const drawY = Math.min(0, (size - drawH) * 0.22);
+    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    ctx.restore();
+
+    return {
+      dataUrl: canvas.toDataURL('image/jpeg', 0.92),
+      format: 'JPEG' as const,
+    };
+  };
+
+  const tryLoad = async (
+    src: string,
+  ): Promise<{ dataUrl: string; format: 'JPEG' | 'PNG' } | null> => {
+    if (!src) return null;
+
+    // For remote HTTP(S) URLs, fetch with CORS mode to bypass non-CORS <img> HTTP cache entries
+    let objectUrl: string | null = null;
+    let effectiveSrc = src;
+    if (/^https?:\/\//i.test(src) && typeof fetch === 'function') {
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 3500);
+        const resp = await fetch(src, {
+          mode: 'cors',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        window.clearTimeout(timer);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          objectUrl = URL.createObjectURL(blob);
+          effectiveSrc = objectUrl;
+        }
+      } catch {
+        // Fall through to direct same-origin/Image load or fallbackUrl
+      }
+    }
+
+    return new Promise((resolve) => {
+      const cleanup = () => {
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+      };
+      const img = new Image();
+      if (!effectiveSrc.startsWith('blob:') && !effectiveSrc.startsWith('data:')) {
+        img.crossOrigin = 'anonymous';
+      }
+      const timer = window.setTimeout(() => {
+        cleanup();
+        resolve(null);
+      }, 3000);
+      img.onload = () => {
+        window.clearTimeout(timer);
+        try {
+          const rendered = renderImageToCircle(img);
+          cleanup();
+          resolve(rendered);
+        } catch {
+          cleanup();
+          resolve(null);
+        }
+      };
+      img.onerror = () => {
+        window.clearTimeout(timer);
+        cleanup();
+        resolve(null);
+      };
+      img.src = effectiveSrc;
+    });
+  };
+
+  const first = await tryLoad(primaryUrl);
+  if (first) return first;
+  if (fallbackUrl && fallbackUrl !== primaryUrl) {
+    return tryLoad(fallbackUrl);
+  }
+  return null;
+}
+
+const PRO_NAVY: [number, number, number] = [34, 49, 66];       // #223142
+const PRO_SIDEBAR_BG: [number, number, number] = [241, 242, 244]; // #F1F2F4
+const PRO_TIMELINE: [number, number, number] = [148, 163, 184];   // slate-400
+const PRO_LINK: [number, number, number] = [30, 58, 138];         // #1E3A8A
+const PRO_TEXT: [number, number, number] = [51, 65, 85];          // slate-700
+const PRO_MUTED: [number, number, number] = [100, 116, 139];      // slate-500
+
+async function renderProfessionalTwoColumnPdf(
+  writer: PdfLayoutWriter,
+  data: ResumeData,
+): Promise<void> {
+  const { doc } = writer;
+  const headerH = 37;
+  const sidebarW = 68;
+  const sidePadX = 7.5;
+  const sideContentW = sidebarW - sidePadX * 2; // 53mm
+  const mainX = 75.5;
+  const timelineX = mainX + 2.6;
+  const textColX = mainX + 7.5;
+  const textColW = PAGE_WIDTH - 10 - textColX; // ~124.5mm
+  const bottomLimit = PAGE_HEIGHT - 12;
+
+  const paintPageChrome = (isFirstPage: boolean) => {
+    if (isFirstPage) {
+      // Top dark slate-navy header
+      doc.setFillColor(PRO_NAVY[0], PRO_NAVY[1], PRO_NAVY[2]);
+      doc.rect(0, 0, PAGE_WIDTH, headerH, 'F');
+      // Full-height light gray left sidebar
+      doc.setFillColor(PRO_SIDEBAR_BG[0], PRO_SIDEBAR_BG[1], PRO_SIDEBAR_BG[2]);
+      doc.rect(0, headerH, sidebarW, PAGE_HEIGHT - headerH, 'F');
+    } else {
+      // Continuation page clean subtle sidebar background
+      doc.setFillColor(PRO_SIDEBAR_BG[0], PRO_SIDEBAR_BG[1], PRO_SIDEBAR_BG[2]);
+      doc.rect(0, 0, sidebarW, PAGE_HEIGHT, 'F');
+    }
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.3);
+    doc.line(sidebarW, isFirstPage ? headerH : 0, sidebarW, PAGE_HEIGHT);
+  };
+
+  paintPageChrome(true);
+
+  // Overlapping circular portfolio portrait at top-left
+  const cx = sidebarW / 2; // 34mm
+  const cy = 26;
+  const outerR = 17.2;
+  const innerR = 15.6;
+  doc.setFillColor(255, 255, 255);
+  doc.circle(cx, cy, outerR, 'F');
+
+  const portrait = await loadCircularPortraitDataUrl(
+    data.avatarImage,
+    data.fallbackAvatarImage,
+  );
+  if (portrait) {
+    doc.addImage(
+      portrait.dataUrl,
+      portrait.format,
+      cx - innerR,
+      cy - innerR,
+      innerR * 2,
+      innerR * 2,
+    );
+  } else {
+    doc.setFillColor(203, 213, 225);
+    doc.circle(cx, cy, innerR, 'F');
+    writer.applyFont('bold', 12, false);
+    doc.setTextColor(PRO_NAVY[0], PRO_NAVY[1], PRO_NAVY[2]);
+    doc.text('NG', cx, cy + 1.5, { align: 'center' });
+  }
+
+  // White ring crisp border
+  doc.setDrawColor(255, 255, 255);
+  doc.setLineWidth(0.8);
+  doc.circle(cx, cy, outerR, 'S');
+
+  // Header Name & Title in Navy banner
+  const namePrep = preparePdfText(data.name.toUpperCase());
+  writer.applyFont('bold', 17.5, namePrep.useUnicodeFont);
+  doc.setTextColor(255, 255, 255);
+  doc.text(namePrep.text, mainX, 18.5);
+
+  const rolePrep = preparePdfText(data.role.toUpperCase());
+  writer.applyFont('normal', 9.2, rolePrep.useUnicodeFont);
+  doc.setTextColor(226, 232, 240);
+  doc.text(rolePrep.text, mainX, 25.0);
+
+  // ---------------- LEFT SIDEBAR ----------------
+  let sideY = 48.5;
+
+  const drawSideHeading = (title: string) => {
+    sideY += 1.5;
+    const prep = preparePdfText(title.toUpperCase());
+    writer.applyFont('bold', 8.8, prep.useUnicodeFont);
+    doc.setTextColor(PRO_NAVY[0], PRO_NAVY[1], PRO_NAVY[2]);
+    doc.text(prep.text, sidePadX, sideY);
+    sideY += 1.4;
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.35);
+    doc.line(sidePadX, sideY, sidebarW - sidePadX, sideY);
+    sideY += 3.8;
+  };
+
+  const drawSideText = (
+    raw: string,
+    opts?: {
+      fontSize?: number;
+      fontStyle?: 'normal' | 'bold';
+      color?: [number, number, number];
+      bullet?: boolean;
+      linkUrl?: string;
+      gapAfter?: number;
+    },
+  ) => {
+    const prep = preparePdfText(raw);
+    if (!prep.text || sideY > PAGE_HEIGHT - 8) return;
+    const fontSize = opts?.fontSize ?? 7.7;
+    const fontStyle = opts?.fontStyle ?? 'normal';
+    const lineH = fontSize * 0.42;
+    const xStart = opts?.bullet ? sidePadX + 3.2 : sidePadX;
+    const maxW = opts?.bullet ? sideContentW - 3.2 : sideContentW;
+
+    writer.applyFont(fontStyle, fontSize, prep.useUnicodeFont);
+    const lines = doc.splitTextToSize(prep.text, maxW) as string[];
+    doc.setTextColor(...(opts?.color ?? PRO_TEXT));
+
+    if (opts?.bullet) {
+      writer.applyFont('normal', fontSize, false);
+      doc.text('-', sidePadX + 0.5, sideY);
+    }
+
+    lines.forEach((line, idx) => {
+      if (sideY > PAGE_HEIGHT - 8) return;
+      const lineUseUni = prep.useUnicodeFont && needsUnicodePdfFont(line);
+      writer.applyFont(fontStyle, fontSize, lineUseUni);
+      const rendered = lineUseUni ? line : toHelveticaAsciiText(line);
+      if (opts?.linkUrl && idx === 0 && lines.length === 1) {
+        doc.textWithLink(rendered, xStart, sideY, { url: opts.linkUrl });
+        const tw = doc.getTextWidth(rendered);
+        doc.setDrawColor(...(opts?.color ?? PRO_LINK));
+        doc.setLineWidth(0.15);
+        doc.line(xStart, sideY + 0.5, xStart + tw, sideY + 0.5);
+      } else if (opts?.linkUrl) {
+        doc.textWithLink(rendered, xStart, sideY, { url: opts.linkUrl });
+      } else {
+        doc.text(rendered, xStart, sideY);
+      }
+      sideY += lineH;
+    });
+    sideY += opts?.gapAfter ?? 1.0;
+  };
+
+  // Contact
+  drawSideHeading('Contact');
+  drawSideText(data.contact.location, { fontSize: 7.6, gapAfter: 1.4 });
+  drawSideText(data.contact.email, {
+    fontSize: 7.5,
+    color: PRO_LINK,
+    linkUrl: `mailto:${data.contact.email}`,
+    gapAfter: 1.4,
+  });
+  drawSideText(data.contact.portfolioLabel, {
+    fontSize: 7.5,
+    color: PRO_LINK,
+    linkUrl: data.contact.portfolioUrl,
+    gapAfter: 1.4,
+  });
+  drawSideText(data.contact.linkedinLabel, {
+    fontSize: 7.5,
+    color: PRO_LINK,
+    linkUrl: data.contact.linkedinUrl,
+    gapAfter: 1.4,
+  });
+  drawSideText(data.contact.githubLabel, {
+    fontSize: 7.5,
+    color: PRO_LINK,
+    linkUrl: data.contact.githubUrl,
+    gapAfter: 2.5,
+  });
+
+  // Skills
+  if (data.allSkills.length > 0) {
+    drawSideHeading('Skills');
+    data.allSkills.forEach((skill) => {
+      drawSideText(skill, { fontSize: 7.6, bullet: true, gapAfter: 0.7 });
+    });
+    sideY += 1.5;
+  }
+
+  // Certifications
+  if (data.certificates.length > 0) {
+    drawSideHeading('Certifications');
+    data.certificates.forEach((cert) => {
+      drawSideText(cert.title, {
+        fontSize: 7.5,
+        fontStyle: 'bold',
+        color: PRO_NAVY,
+        gapAfter: 0.3,
+      });
+      const sub = [cert.issuer, cert.date].filter(Boolean).join(' - ');
+      if (sub) {
+        drawSideText(sub, { fontSize: 7.1, color: PRO_MUTED, gapAfter: 0.2 });
+      }
+      if (cert.verifyUrl) {
+        drawSideText('[Verify Credential]', {
+          fontSize: 7.0,
+          color: PRO_LINK,
+          linkUrl: cert.verifyUrl,
+          gapAfter: 1.4,
+        });
+      } else {
+        sideY += 0.8;
+      }
+    });
+  }
+
+  // Achievements / Focus
+  if (data.achievements.length > 0 && sideY < PAGE_HEIGHT - 20) {
+    drawSideHeading('Focus & Honors');
+    data.achievements.forEach((item) => {
+      drawSideText(item, { fontSize: 7.4, bullet: true, gapAfter: 0.8 });
+    });
+  }
+
+  // ---------------- RIGHT MAIN COLUMN ----------------
+  let mainY = 46;
+  let sectionLineStartY: number | null = null;
+
+  const ensureMainSpace = (neededMm: number) => {
+    if (mainY + neededMm > bottomLimit) {
+      if (sectionLineStartY !== null) {
+        doc.setDrawColor(PRO_TIMELINE[0], PRO_TIMELINE[1], PRO_TIMELINE[2]);
+        doc.setLineWidth(0.3);
+        doc.line(timelineX, sectionLineStartY, timelineX, mainY - 1);
+      }
+      doc.addPage();
+      paintPageChrome(false);
+      mainY = 14;
+      sectionLineStartY = mainY;
+    }
+  };
+
+  const endTimelineSection = () => {
+    if (sectionLineStartY !== null && mainY > sectionLineStartY + 1) {
+      doc.setDrawColor(PRO_TIMELINE[0], PRO_TIMELINE[1], PRO_TIMELINE[2]);
+      doc.setLineWidth(0.3);
+      doc.line(timelineX, sectionLineStartY, timelineX, mainY - 1.5);
+    }
+    sectionLineStartY = null;
+    mainY += 1.5;
+  };
+
+  const startTimelineSection = (
+    title: string,
+    glyph: 'profile' | 'work' | 'projects' | 'edu',
+  ) => {
+    ensureMainSpace(16);
+    const badgeY = mainY - 1.1;
+    doc.setFillColor(PRO_NAVY[0], PRO_NAVY[1], PRO_NAVY[2]);
+    doc.circle(timelineX, badgeY, 2.5, 'F');
+
+    // Simple white vector badge motif
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(255, 255, 255);
+    if (glyph === 'profile') {
+      doc.circle(timelineX, badgeY - 0.5, 0.7, 'F');
+      doc.rect(timelineX - 1.1, badgeY + 0.5, 2.2, 0.9, 'F');
+    } else if (glyph === 'work') {
+      doc.rect(timelineX - 1.1, badgeY - 0.6, 2.2, 1.5, 'F');
+    } else if (glyph === 'projects') {
+      doc.rect(timelineX - 1.1, badgeY - 0.8, 1.0, 0.5, 'F');
+      doc.rect(timelineX - 1.1, badgeY - 0.2, 2.2, 1.2, 'F');
+    } else {
+      doc.setLineWidth(0.35);
+      doc.line(timelineX - 1.2, badgeY, timelineX + 1.2, badgeY);
+      doc.circle(timelineX, badgeY - 0.4, 0.7, 'F');
+    }
+
+    const titlePrep = preparePdfText(title.toUpperCase());
+    writer.applyFont('bold', 9.2, titlePrep.useUnicodeFont);
+    doc.setTextColor(PRO_NAVY[0], PRO_NAVY[1], PRO_NAVY[2]);
+    doc.text(titlePrep.text, textColX, mainY);
+
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.35);
+    doc.line(textColX, mainY + 1.4, PAGE_WIDTH - 10, mainY + 1.4);
+
+    sectionLineStartY = badgeY + 2.6;
+    mainY += 5.2;
+  };
+
+  const drawTimelineNode = () => {
+    doc.setFillColor(PRO_NAVY[0], PRO_NAVY[1], PRO_NAVY[2]);
+    doc.circle(timelineX, mainY - 1.0, 0.85, 'F');
+  };
+
+  const drawMainWrapped = (
+    raw: string,
+    opts?: {
+      x?: number;
+      fontSize?: number;
+      fontStyle?: 'normal' | 'bold';
+      color?: [number, number, number];
+      gapAfter?: number;
+    },
+  ) => {
+    const prep = preparePdfText(raw);
+    if (!prep.text) return;
+    const x = opts?.x ?? textColX;
+    const maxW = PAGE_WIDTH - 10 - x;
+    const fontSize = opts?.fontSize ?? 8.1;
+    const fontStyle = opts?.fontStyle ?? 'normal';
+    const lineH = fontSize * 0.41;
+
+    writer.applyFont(fontStyle, fontSize, prep.useUnicodeFont);
+    const lines = doc.splitTextToSize(prep.text, maxW) as string[];
+    doc.setTextColor(...(opts?.color ?? PRO_TEXT));
+    lines.forEach((line) => {
+      ensureMainSpace(lineH + 1);
+      const lineUseUni = prep.useUnicodeFont && needsUnicodePdfFont(line);
+      writer.applyFont(fontStyle, fontSize, lineUseUni);
+      doc.text(lineUseUni ? line : toHelveticaAsciiText(line), x, mainY);
+      mainY += lineH;
+    });
+    mainY += opts?.gapAfter ?? 0.9;
+  };
+
+  const drawMainRow = (leftText: string, rightText: string, subText?: string) => {
+    const leftPrep = preparePdfText(leftText);
+    const rightPrep = preparePdfText(rightText);
+    ensureMainSpace(8);
+    drawTimelineNode();
+
+    let rightW = 0;
+    if (rightPrep.text) {
+      writer.applyFont('normal', 7.5, rightPrep.useUnicodeFont);
+      rightW = doc.getTextWidth(rightPrep.text) + 3;
+      doc.setTextColor(PRO_MUTED[0], PRO_MUTED[1], PRO_MUTED[2]);
+      doc.text(rightPrep.text, PAGE_WIDTH - 10, mainY, { align: 'right' });
+    }
+
+    writer.applyFont('bold', 8.7, leftPrep.useUnicodeFont);
+    doc.setTextColor(PRO_NAVY[0], PRO_NAVY[1], PRO_NAVY[2]);
+    const leftLines = doc.splitTextToSize(
+      leftPrep.text,
+      Math.max(50, textColW - rightW),
+    ) as string[];
+    leftLines.forEach((line) => {
+      ensureMainSpace(3.8);
+      const lineUseUni = leftPrep.useUnicodeFont && needsUnicodePdfFont(line);
+      writer.applyFont('bold', 8.7, lineUseUni);
+      doc.text(lineUseUni ? line : toHelveticaAsciiText(line), textColX, mainY);
+      mainY += 3.6;
+    });
+
+    if (subText) {
+      drawMainWrapped(subText, {
+        fontSize: 7.9,
+        fontStyle: 'bold',
+        color: PRO_TEXT,
+        gapAfter: 0.6,
+      });
+    }
+  };
+
+  // 1. PROFILE
+  startTimelineSection('Profile', 'profile');
+  drawTimelineNode();
+  drawMainWrapped(data.summary, { fontSize: 8.1, gapAfter: 0.8 });
+  if (data.careerObjective && data.careerObjective !== data.summary) {
+    drawMainWrapped(`Career Objective: ${data.careerObjective}`, {
+      fontSize: 7.9,
+      color: PRO_MUTED,
+      gapAfter: 0.8,
+    });
+  }
+  endTimelineSection();
+
+  // 2. WORK EXPERIENCE
+  if (data.experiences.length > 0) {
+    startTimelineSection('Work Experience', 'work');
+    data.experiences.forEach((exp) => {
+      const sub = [exp.role, exp.location].filter(Boolean).join(' - ');
+      drawMainRow(exp.company || exp.role, exp.period || '', sub);
+      if (exp.description) {
+        drawMainWrapped(exp.description, {
+          fontSize: 7.9,
+          color: PRO_MUTED,
+          gapAfter: 0.5,
+        });
+      }
+      if (exp.bullets && exp.bullets.length > 0) {
+        exp.bullets.forEach((b) => {
+          const bPrep = preparePdfText(b);
+          if (!bPrep.text) return;
+          ensureMainSpace(4);
+          writer.applyFont('normal', 7.9, false);
+          doc.setTextColor(PRO_TEXT[0], PRO_TEXT[1], PRO_TEXT[2]);
+          doc.text('-', textColX + 1, mainY);
+          drawMainWrapped(b, {
+            x: textColX + 4.2,
+            fontSize: 7.9,
+            gapAfter: 0.4,
+          });
+        });
+      }
+      mainY += 1.0;
+    });
+    endTimelineSection();
+  }
+
+  // 3. PROJECTS
+  if (data.projects.length > 0) {
+    startTimelineSection('Projects', 'projects');
+    data.projects.forEach((proj) => {
+      const title = proj.category ? `${proj.title} (${proj.category})` : proj.title;
+      drawMainRow(title, '');
+      if (proj.tags && proj.tags.length > 0) {
+        drawMainWrapped(`Tech: ${proj.tags.join(', ')}`, {
+          fontSize: 7.5,
+          color: PRO_LINK,
+          gapAfter: 0.4,
+        });
+      }
+      if (proj.description) {
+        drawMainWrapped(proj.description, { fontSize: 7.9, gapAfter: 0.5 });
+      }
+      const links: LinkItem[] = [];
+      if (proj.github) links.push({ label: 'GitHub', url: proj.github });
+      if (proj.link) links.push({ label: `Live: ${proj.link}`, url: proj.link });
+      if (links.length > 0) {
+        ensureMainSpace(4);
+        let lx = textColX;
+        links.forEach((item, idx) => {
+          const lp = preparePdfText(item.label);
+          writer.applyFont('normal', 7.4, lp.useUnicodeFont);
+          const lw = doc.getTextWidth(lp.text);
+          if (lx > textColX && lx + lw > PAGE_WIDTH - 10) {
+            mainY += 3.2;
+            ensureMainSpace(3.5);
+            lx = textColX;
+          }
+          doc.setTextColor(PRO_LINK[0], PRO_LINK[1], PRO_LINK[2]);
+          doc.textWithLink(lp.text, lx, mainY, { url: item.url });
+          doc.setDrawColor(PRO_LINK[0], PRO_LINK[1], PRO_LINK[2]);
+          doc.setLineWidth(0.15);
+          doc.line(lx, mainY + 0.5, lx + lw, mainY + 0.5);
+          lx += lw;
+          if (idx < links.length - 1) {
+            doc.setTextColor(PRO_MUTED[0], PRO_MUTED[1], PRO_MUTED[2]);
+            doc.text('  |  ', lx, mainY);
+            lx += doc.getTextWidth('  |  ');
+          }
+        });
+        mainY += 3.8;
+      }
+      mainY += 0.6;
+    });
+    endTimelineSection();
+  }
+
+  // 4. EDUCATION
+  startTimelineSection('Education', 'edu');
+  drawMainRow(
+    data.education.degree,
+    data.education.period,
+    [data.education.institution, data.education.cgpa ? `CGPA: ${data.education.cgpa}` : '']
+      .filter(Boolean)
+      .join(' | '),
+  );
+  if (data.education.honors?.length) {
+    drawMainWrapped(data.education.honors.join(' | '), {
+      fontSize: 7.8,
+      color: PRO_MUTED,
+      gapAfter: 0.4,
+    });
+  }
+  if (data.education.details) {
+    drawMainWrapped(data.education.details, { fontSize: 7.8, gapAfter: 0.6 });
+  }
+  endTimelineSection();
+}
+
 function addPageFooters(writer: PdfLayoutWriter, data: ResumeData): void {
   const { doc, theme } = writer;
   const totalPages = doc.getNumberOfPages();
@@ -657,12 +1218,12 @@ export async function generateResumePdf(
   });
 
   if (format === 'professional') {
-    renderProfessionalHeader(writer, data);
+    await renderProfessionalTwoColumnPdf(writer, data);
   } else {
     renderAtsHeader(writer, data);
+    renderSharedBody(writer, data);
   }
 
-  renderSharedBody(writer, data);
   addPageFooters(writer, data);
 
   if (options.save !== false) {

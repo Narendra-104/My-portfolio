@@ -236,10 +236,13 @@ describe('Dynamic Dual-Format Resume Generator', () => {
       expect(proContainer.textContent).toContain(expectedText);
     }
 
-    // No profile images or complex tables in either template
+    // ATS preview has zero images or tables; Professional preview renders portfolio portrait cleanly
     expect(atsContainer.querySelectorAll('img')).toHaveLength(0);
     expect(atsContainer.querySelectorAll('table')).toHaveLength(0);
-    expect(proContainer.querySelectorAll('img')).toHaveLength(0);
+    const proImgs = proContainer.querySelectorAll('img');
+    expect(proImgs).toHaveLength(1);
+    expect(proImgs[0].getAttribute('alt')).toBe('Narendra Gond');
+    expect(proImgs[0].getAttribute('src')).toBeTruthy();
   });
 
   it('generates real searchable A4 vector PDFs with clickable URIs and multi-page pagination', async () => {

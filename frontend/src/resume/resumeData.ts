@@ -25,6 +25,8 @@ export interface ResumeData {
   name: string;
   role: string;
   statusTag: string;
+  avatarImage: string;
+  fallbackAvatarImage: string;
   summary: string;
   careerObjective: string;
   contact: {
@@ -136,6 +138,13 @@ function cleanPortfolioTitle(input?: string | null): string {
   return (input || '').replace(/\s+\./g, '').replace(/\s+/g, ' ').trim();
 }
 
+export function resolvePortfolioPortrait(img?: string | null): string {
+  if (!img || img.startsWith('/src/assets/')) {
+    return HERO_DATA.avatarImage;
+  }
+  return img;
+}
+
 export function buildResumeDataFromSources(sources: {
   profile?: any;
   about?: any;
@@ -161,6 +170,8 @@ export function buildResumeDataFromSources(sources: {
   const name = (profile.name || HERO_DATA.name).trim();
   const role = (profile.role || HERO_DATA.role).trim();
   const statusTag = (profile.statusTag || HERO_DATA.statusTag).trim();
+  const avatarImage = resolvePortfolioPortrait(profile.avatarImage);
+  const fallbackAvatarImage = HERO_DATA.fallbackImage || HERO_DATA.avatarImage;
 
   const rawSummary = (
     about.journey ||
@@ -274,6 +285,8 @@ export function buildResumeDataFromSources(sources: {
     name,
     role,
     statusTag,
+    avatarImage,
+    fallbackAvatarImage,
     summary,
     careerObjective,
     contact: {
